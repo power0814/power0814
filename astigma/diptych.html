@@ -22,7 +22,7 @@ body{background:var(--wall);color:var(--text);font:14px/1.5 system-ui,-apple-sys
 .col{--h:min(calc(100svh - 150px),calc((92vw - 32px) / 2 / .62));display:flex;flex-direction:column;gap:8px}
 .panel{position:relative;height:var(--h);aspect-ratio:.62;border:8px solid var(--frame);overflow:hidden;background:var(--paper);box-shadow:0 18px 40px rgba(0,0,0,.45)}
 .track{position:absolute;inset:0}
-.track.slide{transition:transform .9s cubic-bezier(.55,0,.25,1);transform:translateY(-100%)}
+.track.slide{transition:transform var(--slide,.9s) cubic-bezier(.55,0,.25,1);transform:translateY(-100%)}
 .page{position:absolute;left:0;right:0;height:100%;background:var(--paper);color:var(--ink);padding:calc(var(--h)*.07) calc(var(--h)*.05) calc(var(--h)*.035);display:flex;flex-direction:column}
 .page+.page{top:100%}
 .page pre{margin:0 auto;width:max-content;font:calc(var(--h)*.0122)/1.45 var(--face);white-space:pre;overflow:hidden;flex:1}
@@ -65,13 +65,18 @@ body{background:var(--wall);color:var(--text);font:14px/1.5 system-ui,-apple-sys
     <option value="Astigma Solid">Solid</option>
   </select></label>
   <button type="button" id="pauseBtn">멈춤</button>
-  <span class="note">각 쪽은 1분마다 위로 넘어가고, 오른쪽은 왼쪽보다 30초 늦게 넘어간다.</span>
+  <span class="note" id="note">각 쪽은 1분마다 위로 넘어가고, 오른쪽은 왼쪽보다 30초 늦게 넘어간다.</span>
 </div>
 
 <script>
 {
   const $ = id => document.getElementById(id);
-  const PERIOD = 60000, OFFSET = 30000;
+  // ?period=3 turns every 3 s instead of every minute; the offset is always half
+  // (also #period-3, since a shared page may keep only the # part of its address)
+  const opts = location.search + " " + location.hash;
+  const sec = parseFloat((/period[=-](\d+(?:\.\d+)?)/.exec(opts) || [])[1]);
+  const PERIOD = sec >= 1 ? sec * 1000 : 60000, OFFSET = PERIOD / 2;
+  document.documentElement.style.setProperty("--slide", `${Math.min(900, PERIOD * 0.25)}ms`);
   // the story's catalogue: 410 pages, 40 lines of about 80 symbols, 25 symbols;
   // four walls of each hexagon hold 5 shelves of 32 books
   const PAGES = 410, LINES = 40, COLS = 80;
@@ -145,9 +150,9 @@ body{background:var(--wall);color:var(--text);font:14px/1.5 system-ui,-apple-sys
     });
   }
 
-  // clock: feed i turns at offset_i + k*PERIOD; its brass line shows the minute so far
-  // the left feed turns 30 s after load, the right one 30 s after that,
-  // then each once a minute
+  // clock: feed i turns at offset_i + k*PERIOD; its brass line shows the period so far
+  // the left feed turns half a period after load, the right one half a period
+  // after that, then each once a period
   let paused = false, pausedAt = 0, origin = performance.now() - OFFSET;
   function frame(now) {
     const t = (paused ? pausedAt : now) - origin;
@@ -181,7 +186,10 @@ body{background:var(--wall);color:var(--text);font:14px/1.5 system-ui,-apple-sys
   applyFace();
 
   // ?clean hides the captions and the bar, for recording or hanging on a wall
-  if (/[?&]clean\b/.test(location.search)) document.body.classList.add("hide");
+  if (/\bclean\b/.test(opts)) document.body.classList.add("hide");
+
+  if (PERIOD !== 60000)
+    $("note").textContent = `각 쪽은 ${PERIOD / 1000}초마다 위로 넘어가고, 오른쪽은 왼쪽보다 ${OFFSET / 1000}초 늦게 넘어간다.`;
 
   feeds.forEach(show);
   requestAnimationFrame(frame);
