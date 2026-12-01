@@ -1,0 +1,199 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Babel Diptych</title>
+<style>
+/* VOICE occasion, hushed: a gallery piece
+   IDEA an open book from the Library of Babel; the right leaf turns once a minute
+   PICTURE the spread itself, two pages of generated text set in Astigma
+   COLOUR dark wall #1b1a18, paper #fbf8f1, ink #111, brass #c9a85a for the minute line
+   TYPE Astigma (Soft/Physical/Solid) on the pages, system sans for the small bar
+   LAYOUT laptop: spread centred, bar below; phone: one page under the other, no flip */
+@font-face{font-family:"Astigma Soft";src:url(fonts/Astigma-Soft.woff2) format("woff2")}
+@font-face{font-family:"Astigma Physical";src:url(fonts/Astigma-Physical.woff2) format("woff2")}
+@font-face{font-family:"Astigma Solid";src:url(fonts/Astigma-Solid.woff2) format("woff2")}
+:root{color-scheme:dark;--wall:#1b1a18;--paper:#fbf8f1;--ink:#111;--text:#e9e4da;--muted:#a39d91;--brass:#c9a85a;--face:"Astigma Soft"}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--wall);color:var(--text);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100svh;display:flex;flex-direction:column;overflow-x:clip}
+.wall{flex:1;display:grid;place-items:center;padding-block:clamp(16px,3vh,32px) 8px;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+.book{--h:min(calc(100svh - 110px),calc((92vw - 8px) / 2 / .62));display:flex;perspective:calc(var(--h)*5);filter:drop-shadow(0 18px 30px rgba(0,0,0,.5))}
+.page{position:relative;height:var(--h);aspect-ratio:.62;background:var(--paper);color:var(--ink);padding:calc(var(--h)*.07) calc(var(--h)*.05) calc(var(--h)*.035);display:flex;flex-direction:column;overflow:hidden}
+.page.l{background:linear-gradient(to left,rgba(0,0,0,.13),rgba(0,0,0,0) 7%),var(--paper)}
+.page.r{background:linear-gradient(to right,rgba(0,0,0,.16),rgba(0,0,0,0) 6%),var(--paper)}
+.page pre{margin:0 auto;width:max-content;font:calc(var(--h)*.0124)/1.45 var(--face);white-space:pre;overflow:hidden;flex:1}
+.folio{font:calc(var(--h)*.013)/1 var(--face);text-align:center}
+.endpaper{flex:1;display:grid;place-items:center;text-align:center;font:calc(var(--h)*.016)/2 var(--face)}
+.leaf{position:absolute;top:0;left:50%;width:50%;height:100%;transform-origin:left center;transform-style:preserve-3d;pointer-events:none}
+.leaf .page{position:absolute;inset:0;backface-visibility:hidden}
+.leaf .back{transform:rotateY(180deg)}
+.turning .leaf{animation:turn 1.6s cubic-bezier(.45,.05,.3,1) forwards}
+@keyframes turn{to{transform:rotateY(-180deg)}}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding-block:8px max(12px,env(safe-area-inset-bottom,0px));padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px));color:var(--muted);font-size:13px}
+.bar label{display:flex;align-items:center;gap:6px}
+.bar select,.bar button{font:inherit;font-size:14px;color:var(--text);background:#262421;border:1px solid #3a3733;border-radius:6px;padding:5px 10px;min-height:34px}
+.bar button{cursor:pointer}
+.bar button:hover,.bar select:hover{border-color:var(--brass)}
+.where{margin-left:auto;text-align:right}
+.minute{height:2px;background:#2c2a26;margin-left:max(4vw,16px);margin-right:max(4vw,16px)}
+.minute i{display:block;height:100%;width:0;background:var(--brass)}
+.hide .bar,.hide .minute{opacity:0;transition:opacity .6s}
+@media (max-width:700px){
+  .book{--h:calc((100vw - 32px) / .62);flex-direction:column;gap:12px;filter:none}
+  .page.l,.page.r{background:var(--paper)}
+  .where{margin-left:0;text-align:left;width:100%}
+}
+@media (prefers-reduced-motion:reduce){.turning .leaf{animation:none}}
+</style>
+
+<main class="wall">
+  <div class="book" id="book">
+    <section class="page l" id="left" aria-label="왼쪽 쪽"></section>
+    <section class="page r" id="right" aria-label="오른쪽 쪽"></section>
+  </div>
+</main>
+<div class="minute" aria-hidden="true"><i id="tick"></i></div>
+<div class="bar">
+  <label>서체 <select id="face">
+    <option value="Astigma Soft">Soft</option>
+    <option value="Astigma Physical">Physical</option>
+    <option value="Astigma Solid">Solid</option>
+  </select></label>
+  <button type="button" id="turnBtn">넘기기</button>
+  <button type="button" id="pauseBtn">멈춤</button>
+  <span class="where" id="where"></span>
+</div>
+
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const PERIOD = 60000;                       // one turn a minute
+  // the story's catalogue: 410 pages, 40 lines of about 80 symbols, 25 symbols;
+  // four walls of each hexagon hold 5 shelves of 32 books
+  const PAGES = 410, LINES = 40, COLS = 80;
+  const SYMBOLS = "abcdefghijlmnoprstuvyz,. ";
+
+  const hash = (...xs) => {
+    let h = 2166136261;
+    for (const x of xs) for (const c of String(x)) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+    return (h >>> 0) % 2147483646 + 1;
+  };
+  const rng = s => () => (s = s * 16807 % 2147483647) / 2147483647;
+  const pick = n => Math.floor(Math.random() * n);
+
+  function newBook() {
+    return { hex: 1 + pick(999999), wall: 1 + pick(4), shelf: 1 + pick(5), vol: 1 + pick(32) };
+  }
+  const bookId = b => `${b.hex}-${b.wall}-${b.shelf}-${b.vol}`;
+
+  function fillPage(el, book, n) {
+    el.replaceChildren();
+    if (n < 1 || n > PAGES) {                 // endpaper: the book's place in the library
+      const d = document.createElement("div");
+      d.className = "endpaper";
+      d.textContent = n < 1
+        ? `hexagon ${book.hex}\nwall ${book.wall}, shelf ${book.shelf}\nvolume ${book.vol}`
+        : "";
+      d.style.whiteSpace = "pre";
+      el.append(d);
+      return;
+    }
+    const r = rng(hash(bookId(book), n));
+    const lines = [];
+    for (let i = 0; i < LINES; i++) {
+      let s = "";
+      for (let j = 0; j < COLS; j++) s += SYMBOLS[Math.floor(r() * 25)];
+      lines.push(s);
+    }
+    const pre = document.createElement("pre");
+    pre.textContent = lines.join("\n");
+    const folio = document.createElement("div");
+    folio.className = "folio";
+    folio.textContent = String(n);
+    el.append(pre, folio);
+  }
+
+  // a spread is (left, right) = (p, p+1) with p even; p = 0 shows the endpaper
+  let book = newBook(), p = 2 * pick(PAGES / 2);
+  function where() {
+    const pages = p === 0 ? "1쪽" : p + 1 > PAGES ? `${p}쪽` : `${p}–${p + 1}쪽`;
+    $("where").textContent = `육각형 ${book.hex.toLocaleString()} · 벽 ${book.wall} · 선반 ${book.shelf} · ${book.vol}권 · ${pages} (총 ${PAGES}쪽)`;
+  }
+  function render() {
+    fillPage($("left"), book, p);
+    fillPage($("right"), book, p + 1);
+    where();
+  }
+
+  const stacked = () => matchMedia("(max-width:700px)").matches;
+  const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let busy = false;
+
+  function turn() {
+    if (busy) return;
+    const nb = p + 2 > PAGES ? newBook() : book;
+    const np = p + 2 > PAGES ? 0 : p + 2;
+    if (stacked() || reduced()) {
+      book = nb; p = np; render();
+      return;
+    }
+    busy = true;
+    const leaf = document.createElement("div");
+    leaf.className = "leaf";
+    const front = document.createElement("section");
+    front.className = "page r front";
+    fillPage(front, book, p + 1);             // the leaf carries the old right page…
+    const back = document.createElement("section");
+    back.className = "page l back";
+    fillPage(back, nb, np);                   // …and the new left page on its back
+    leaf.append(front, back);
+    $("book").style.position = "relative";
+    $("book").append(leaf);
+    fillPage($("right"), nb, np + 1);         // revealed underneath as the leaf lifts
+    $("book").classList.add("turning");
+    leaf.addEventListener("animationend", () => {
+      book = nb; p = np;
+      fillPage($("left"), book, p);
+      leaf.remove();
+      $("book").classList.remove("turning");
+      where();
+      busy = false;
+    }, { once: true });
+  }
+
+  // timer: a brass line fills over the minute, then the leaf turns
+  let paused = false, started = performance.now(), elapsedAtPause = 0;
+  function frame(now) {
+    const t = paused ? elapsedAtPause : now - started;
+    $("tick").style.width = `${Math.min(100, t / PERIOD * 100)}%`;
+    if (!paused && t >= PERIOD) { started = now; turn(); }
+    requestAnimationFrame(frame);
+  }
+  $("turnBtn").onclick = () => { started = performance.now(); elapsedAtPause = 0; turn(); };
+  $("pauseBtn").onclick = () => {
+    paused = !paused;
+    if (paused) elapsedAtPause = performance.now() - started;
+    else started = performance.now() - elapsedAtPause;
+    $("pauseBtn").textContent = paused ? "재생" : "멈춤";
+  };
+  document.addEventListener("keydown", e => {
+    if (/SELECT|BUTTON/.test(document.activeElement?.tagName || "")) return;
+    if (e.code === "ArrowRight") $("turnBtn").click();
+    if (e.code === "Space") { e.preventDefault(); $("pauseBtn").click(); }
+  });
+
+  try { const f = localStorage.getItem("diptych-face"); if (f) $("face").value = f; } catch {}
+  const applyFace = () => {
+    document.documentElement.style.setProperty("--face", `"${$("face").value}"`);
+    try { localStorage.setItem("diptych-face", $("face").value); } catch {}
+  };
+  $("face").onchange = applyFace;
+  applyFace();
+
+  // ?clean hides the bar and minute line, for recording or hanging on a wall
+  if (/[?&]clean\b/.test(location.search)) document.body.classList.add("hide");
+
+  render();
+  requestAnimationFrame(frame);
+}
+</script>
