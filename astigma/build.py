@@ -19,6 +19,10 @@ optics:
                     pupil centre counts 10^(-rho r^2), so the ellipse is
                     brighter in the middle than at its rim.
   diffraction       a Gaussian of sigma 0.42 lambda / pupil.
+  ghost (stylised)  a faint shifted copy of the ellipse, from patient.json's
+                    "ghost" entry.  Regular astigmatism does not double the
+                    image; this stands in for the mild higher-order
+                    aberrations most eyes also have.
   letter size       blur angles are divided by the angle 1 em subtends at
                     the viewing distance; the font is exact only for that
                     scene (a different size or distance blurs differently).
@@ -130,13 +134,15 @@ def patient_optics(p):
     }
 
 
-def make_psf(o, ghost=0.0, ghost_shift=0.0):
+def make_psf(o, ghost=0.0, ghost_shift=0.0, ghost_angle=None):
     """PSF on the raster grid (pixels), normalised to sum 1.
 
     ghost / ghost_shift add a shifted copy of the ellipse.  This is NOT part
     of the regular-astigmatism model above; it is an optional stand-in for
     the doubling that irregular astigmatism or higher-order aberrations
-    (keratoconus, coma, early cataract) produce.
+    (keratoconus, coma, early cataract) produce.  ghost_shift is in em,
+    ghost_angle in degrees in the patient's view (default: along the long
+    blur axis).
     """
     a = max(o["long_semi_em"] * S, 0.5)
     b = max(o["short_semi_em"] * S, 0.5)
@@ -150,19 +156,39 @@ def make_psf(o, ghost=0.0, ghost_shift=0.0):
     w = -x * math.sin(th) + y * math.cos(th)
     rmax = o["pupil_mm"] / 2
 
-    def ellipse(du):
-        q = np.sqrt(((u - du) / a) ** 2 + (w / b) ** 2)  # 0..1 = pupil radius
+    ga = math.radians((ghost_angle if ghost_angle is not None
+                       else o["long_angle_view_deg"]) - o["long_angle_view_deg"])
+    gu, gw = g * math.cos(ga), g * math.sin(ga)
+
+    def ellipse(du, dw=0.0):
+        q = np.sqrt(((u - du) / a) ** 2 + ((w - dw) / b) ** 2)  # 0..1 = pupil
         sce = 10 ** (-o["sce_rho"] * (q * rmax) ** 2)
         return np.where(q <= 1.0, sce, 0.0)
 
     e0 = ellipse(0.0)
     psf = (1 - ghost) * e0 / e0.sum()
     if ghost > 0:
-        e1 = ellipse(g)
+        e1 = ellipse(gu, gw)
         psf += ghost * e1 / e1.sum()
     if sig > 0.3:
         psf = gaussian_filter(psf, sig)
     return psf / psf.sum()
+
+
+def ghost_params(patient, o, args=None):
+    """(energy, shift in em, angle in patient view) of the stylised ghost,
+    from patient.json, overridden by --ghost / --ghost-shift / --ghost-angle."""
+    g = dict(patient.get("ghost", {}))
+    if args is not None:
+        for key, val in (("energy", args.ghost),
+                         ("shift_arcmin", args.ghost_shift),
+                         ("angle_view_deg", args.ghost_angle)):
+            if val is not None:
+                g[key] = val
+    energy = g.get("energy", 0.0)
+    shift = g.get("shift_arcmin", 0.0) / o["em_arcmin"]
+    angle = g.get("angle_view_deg", o["long_angle_view_deg"])
+    return energy, shift, angle
 
 
 def srgb_encode(lin):
@@ -266,11 +292,13 @@ def build(args):
           f"{o['short_semi_em']:.3f} em, long axis at "
           f"{o['long_angle_view_deg']:.0f} deg (patient view), diffraction "
           f"sigma {o['diffraction_sigma_em']:.4f} em")
-    if args.ghost:
-        print(f"  + stylised ghost {args.ghost} at {args.ghost_shift} em "
-              "(not regular astigmatism)")
+    ge, gs, ga = ghost_params(patient, o, args)
+    if ge:
+        print(f"  + stylised ghost: energy {ge}, {gs * o['em_arcmin']:.1f}"
+              f" arcmin ({gs:.3f} em) toward {ga:.0f} deg"
+              " (not part of regular astigmatism)")
 
-    psf = make_psf(o, args.ghost, args.ghost_shift)
+    psf = make_psf(o, ge, gs, ga)
 
     src = TTFont(SRC_FONT)
     src_upm = src["head"].unitsPerEm
@@ -410,11 +438,14 @@ def main():
                                  formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--patient", default=str(HERE / "patient.json"),
                     help="patient file: refraction, pupil, viewing scene")
-    ap.add_argument("--ghost", type=float, default=0.0,
-                    help="OPTIONAL stylised doubling (irregular astigmatism /"
-                         " higher-order aberrations), energy 0..1")
-    ap.add_argument("--ghost-shift", type=float, default=0.15,
-                    help="ghost offset along the long blur axis, em")
+    ap.add_argument("--ghost", type=float, default=None,
+                    help="stylised doubling (irregular astigmatism / higher-"
+                         "order aberrations), energy 0..1; overrides "
+                         "patient.json, 0 turns it off")
+    ap.add_argument("--ghost-shift", type=float, default=None,
+                    help="ghost offset, arcmin")
+    ap.add_argument("--ghost-angle", type=float, default=None,
+                    help="ghost direction, degrees in the patient's view")
     ap.add_argument("--solid-level", type=float, default=0.15,
                     help="density threshold for the solid outline")
     ap.add_argument("--soft-count", type=int, default=16)

@@ -6,7 +6,7 @@
   "refraction": {
     "notation": "minus cylinder, TABO axis (검사자 시점, 반시계 방향)",
     "sphere_D": -0.75,
-    "cylinder_D": -1.00,
+    "cylinder_D": -1.0,
     "axis_deg": 75
   },
   "diagnosis": "복합 근시성 난시, 역난시(against-the-rule)",
@@ -20,5 +20,11 @@
   "optics": {
     "wavelength_nm": 555,
     "stiles_crawford_rho_per_mm2": 0.05
+  },
+  "ghost": {
+    "note": "물리 모델이 아닌 흉내. 규칙 난시는 겹상을 만들지 않는다. 대부분의 눈에 조금씩 있는 고위수차(코마 등)가 만드는 희미한 겹상을 어긋난 두 번째 타원으로 대신했다.",
+    "energy": 0.2,
+    "shift_arcmin": 6.0,
+    "angle_view_deg": 105
   }
 }

@@ -25,6 +25,7 @@ sphere_only["refraction"]["cylinder_D"] = 0.0
 full = build.patient_optics(patient)
 sph = build.patient_optics(sphere_only)
 c = full["contrast"]
+gh = build.ghost_params(patient, full)
 rx = patient["refraction"]
 
 
@@ -44,8 +45,10 @@ steps = [
     (f"3. + cylinder {rx['cylinder_D']:+.2f} x {rx['axis_deg']}: "
      "disc stretched to an ellipse (physical contrast)",
      build.make_psf(full), physical),
-    ("4. same blur, contrast boosted for display (Soft)",
-     build.make_psf(full), soft),
+    (f"4. + faint ghost {gh[0]:.0%}, {gh[1] * full['em_arcmin']:.0f}' up "
+     "(stylised, not regular astigmatism)", build.make_psf(full, *gh), physical),
+    ("5. same blur, contrast boosted for display (Soft)",
+     build.make_psf(full, *gh), soft),
 ]
 label_font = ImageFont.truetype(build.SRC_FONT, 44)
 rows = []
