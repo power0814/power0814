@@ -1,0 +1,24 @@
+{
+  "id": "SIM-0001",
+  "note": "가상의 환자. 실존 인물의 기록이 아니라 시뮬레이션 조건을 정하려고 만든 값이다.",
+  "age": 58,
+  "eye": "OD (오른눈 단안, 교정하지 않은 상태)",
+  "refraction": {
+    "notation": "minus cylinder, TABO axis (검사자 시점, 반시계 방향)",
+    "sphere_D": -0.75,
+    "cylinder_D": -1.00,
+    "axis_deg": 75
+  },
+  "diagnosis": "복합 근시성 난시, 역난시(against-the-rule)",
+  "pupil_mm": 3.5,
+  "viewing": {
+    "scene": "실내 조명에서 6 m 떨어진 벽 안내판을 본다",
+    "distance_m": 6.0,
+    "em_height_cm": 5.0,
+    "target_contrast": 0.9
+  },
+  "optics": {
+    "wavelength_nm": 555,
+    "stiles_crawford_rho_per_mm2": 0.05
+  }
+}

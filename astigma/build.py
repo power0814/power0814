@@ -1,28 +1,42 @@
-"""Astigma: an English typeface that shows letters the way an eye with
-astigmatism *and* low acuity (myopic defocus) sees them.
+"""Astigma: an English typeface showing letters the way one (fictional)
+patient with compound myopic astigmatism sees a sign across a room.
 
-Each glyph of a sharp source font is rasterised, convolved with an optical
-point-spread function (PSF), and the resulting light-density map is traced
-back into outlines:
+Each glyph of a sharp source font is rasterised and convolved with the
+patient's point-spread function (PSF); the resulting light-density map is
+traced back into outlines.  The PSF comes from patient.json by geometric
+optics:
 
-  defocus (myopia)   -> the PSF is a disc (circle of confusion), not a dot
-  astigmatism        -> one meridian is more out of focus than the other,
-                        so the disc stretches into an ellipse along an axis
-  astigmatic ghost   -> a fainter, shifted second image (monocular diplopia)
+  refraction        sphere S, cylinder C x axis A (minus-cyl, TABO).  The
+                    meridian at A has error S, the one at A+90 has S+C.
+  object distance   an object at d metres arrives with vergence 1/d; the
+                    excess power of meridian i is  -R_i - 1/d + Acc,  and the
+                    eye accommodates (0..Hofstetter minimum amplitude) only
+                    if that brings the circle of least confusion closer.
+  blur              the blur patch spans  pupil * |excess_i|  radians along
+                    meridian i, so a defocused point becomes an ellipse:
+                    the pupil, projected and scaled per meridian.
+  pupil apodisation Stiles-Crawford effect: light entering at r mm from the
+                    pupil centre counts 10^(-rho r^2), so the ellipse is
+                    brighter in the middle than at its rim.
+  diffraction       a Gaussian of sigma 0.42 lambda / pupil.
+  letter size       blur angles are divided by the angle 1 em subtends at
+                    the viewing distance; the font is exact only for that
+                    scene (a different size or distance blurs differently).
 
-Glyphs keep the source advance widths but their blur spills past the side
-bearings, so neighbours in a word fuse into one word-shaped blob, which is
-what makes running text unreadable while each letter still keeps a rough
-silhouette (x-height blob, ascender bump, descender tail).
+The PSF is drawn in the patient's own view: TABO angles are measured
+counter-clockwise as the examiner faces the patient, so from the patient's
+side an angle theta appears at 180 - theta.
 
 Outputs (in ./fonts):
-  Astigma-Solid.ttf  one threshold of the density map; works everywhere
-  Astigma-Soft.ttf   COLRv0 colour font: the same glyphs plus stacked
-                     translucent layers at several density levels, so the
-                     blur has a soft falloff (browsers, macOS, Windows)
+  Astigma-Physical.ttf  colour font; opacity reproduces the real luminance
+                        loss (1 - contrast * density, sRGB-encoded over white)
+  Astigma-Soft.ttf      colour font; same layers with contrast boosted so the
+                        silhouettes read dark (a display choice, not optics)
+  Astigma-Solid.ttf     single threshold of the density map, no colour tables
 """
 
 import argparse
+import json
 import math
 from pathlib import Path
 
@@ -34,8 +48,8 @@ from skimage.measure import approximate_polygon, find_contours, points_in_poly
 
 from fontTools.colorLib.builder import buildCOLR, buildCPAL
 from fontTools.fontBuilder import FontBuilder
-from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.misc.timeTools import timestampNow
+from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
 
 HERE = Path(__file__).resolve().parent
@@ -43,7 +57,7 @@ SRC_FONT = "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"
 
 UPM = 1000
 S = 400                    # raster pixels per em
-PAD = int(0.32 * S)        # room for the blur to spread
+PAD = int(0.42 * S)        # room for the blur to spread
 ASC_PX = int(0.95 * S)     # frame: ascender height above baseline
 DESC_PX = int(0.30 * S)    # frame: descender depth below baseline
 
@@ -72,36 +86,89 @@ def glyph_name(ch):
 # optics
 # --------------------------------------------------------------------------
 
-def make_psf(defocus, astig, axis_deg, ghost, ghost_shift, soften):
-    """Point-spread function of a myopic + astigmatic eye, in raster pixels.
+def patient_optics(p):
+    """Blur ellipse of the patient's eye, in em of the viewed letters."""
+    rx = p["refraction"]
+    R_a = rx["sphere_D"]                       # meridian at the axis
+    R_b = rx["sphere_D"] + rx["cylinder_D"]    # meridian 90 deg away
+    axis = rx["axis_deg"]
+    pupil_m = p["pupil_mm"] / 1000
+    v = p["viewing"]
+    V = 1.0 / v["distance_m"]
+    em_rad = (v["em_height_cm"] / 100) / v["distance_m"]
 
-    defocus      radius of the circle of confusion (em)
-    astig        extra blur along the astigmatic axis (em)
-    axis_deg     direction of the stretched meridian, degrees from horizontal
-    ghost        relative energy of the shifted ghost image (0..1)
-    ghost_shift  ghost offset along the axis (em)
-    soften       gaussian sigma that rounds off the edge of the disc (em)
+    amp = max(0.0, 15 - 0.25 * p["age"])       # Hofstetter minimum amplitude
+    acc = min(max(V + (R_a + R_b) / 2, 0.0), amp)
+    ex_a = -R_a - V + acc
+    ex_b = -R_b - V + acc
+
+    semi_a = pupil_m * abs(ex_a) / 2 / em_rad  # along meridian `axis`
+    semi_b = pupil_m * abs(ex_b) / 2 / em_rad  # along meridian `axis + 90`
+    if semi_a >= semi_b:
+        long_semi, short_semi, long_tabo = semi_a, semi_b, axis
+    else:
+        long_semi, short_semi, long_tabo = semi_b, semi_a, axis + 90
+    long_view = (180 - long_tabo) % 180        # as the patient sees it
+
+    lam = p["optics"]["wavelength_nm"] * 1e-9
+    diff_sigma = 0.42 * lam / pupil_m / em_rad
+
+    return {
+        "vergence_D": V,
+        "accommodation_D": acc,
+        "excess_D": (ex_a, ex_b),
+        "em_arcmin": math.degrees(em_rad) * 60,
+        "blur_arcmin": tuple(math.degrees(pupil_m * abs(e)) * 60
+                             for e in (ex_a, ex_b)),
+        "long_semi_em": long_semi,
+        "short_semi_em": short_semi,
+        "long_angle_view_deg": long_view,
+        "diffraction_sigma_em": diff_sigma,
+        "pupil_mm": p["pupil_mm"],
+        "sce_rho": p["optics"]["stiles_crawford_rho_per_mm2"],
+        "contrast": v["target_contrast"],
+    }
+
+
+def make_psf(o, ghost=0.0, ghost_shift=0.0):
+    """PSF on the raster grid (pixels), normalised to sum 1.
+
+    ghost / ghost_shift add a shifted copy of the ellipse.  This is NOT part
+    of the regular-astigmatism model above; it is an optional stand-in for
+    the doubling that irregular astigmatism or higher-order aberrations
+    (keratoconus, coma, early cataract) produce.
     """
-    a = (defocus + astig) * S          # semi-axis along the axis
-    b = defocus * S                    # semi-axis across it
+    a = max(o["long_semi_em"] * S, 0.5)
+    b = max(o["short_semi_em"] * S, 0.5)
     g = ghost_shift * S
-    r = int(math.ceil(a + abs(g) + 3 * soften * S)) + 2
+    sig = o["diffraction_sigma_em"] * S
+    r = int(math.ceil(a + abs(g) + 4 * sig)) + 2
     y, x = np.mgrid[-r:r + 1, -r:r + 1].astype(float)
-    y = -y                             # image rows grow downward
-    th = math.radians(axis_deg)
-    u = x * math.cos(th) + y * math.sin(th)     # along axis
-    v = -x * math.sin(th) + y * math.cos(th)    # across axis
+    y = -y                                     # image rows grow downward
+    th = math.radians(o["long_angle_view_deg"])
+    u = x * math.cos(th) + y * math.sin(th)
+    w = -x * math.sin(th) + y * math.cos(th)
+    rmax = o["pupil_mm"] / 2
 
     def ellipse(du):
-        return (((u - du) / a) ** 2 + (v / b) ** 2 <= 1.0).astype(float)
+        q = np.sqrt(((u - du) / a) ** 2 + (w / b) ** 2)  # 0..1 = pupil radius
+        sce = 10 ** (-o["sce_rho"] * (q * rmax) ** 2)
+        return np.where(q <= 1.0, sce, 0.0)
 
-    psf = (1 - ghost) * ellipse(0.0) / ellipse(0.0).sum()
+    e0 = ellipse(0.0)
+    psf = (1 - ghost) * e0 / e0.sum()
     if ghost > 0:
-        e = ellipse(g)
-        psf += ghost * e / e.sum()
-    if soften > 0:
-        psf = gaussian_filter(psf, soften * S)
+        e1 = ellipse(g)
+        psf += ghost * e1 / e1.sum()
+    if sig > 0.3:
+        psf = gaussian_filter(psf, sig)
     return psf / psf.sum()
+
+
+def srgb_encode(lin):
+    lin = np.clip(lin, 0, 1)
+    return np.where(lin <= 0.0031308, 12.92 * lin,
+                    1.055 * lin ** (1 / 2.4) - 0.055)
 
 
 # --------------------------------------------------------------------------
@@ -151,8 +218,7 @@ def trace(density, level, min_area_units=150.0, tol_px=1.2):
             if j != i and points_in_poly(pts[:1], other)[0]
         )
         clockwise = signed_area(pts) < 0
-        want_clockwise = depth % 2 == 0
-        if clockwise != want_clockwise:
+        if clockwise != (depth % 2 == 0):
             pts = pts[::-1]
         out.append(pts)
     return out
@@ -170,196 +236,197 @@ def contours_to_glyph(contours):
     return pen.glyph()
 
 
+def layer_alphas(opacities):
+    """Per-layer alpha so that stacked layers composite to `opacities`."""
+    alphas, prev = [], 0.0
+    for o in opacities:
+        o = max(o, prev)
+        alphas.append(1 - (1 - o) / (1 - prev) if prev < 1 else 0.0)
+        prev = o
+    return alphas
+
+
 # --------------------------------------------------------------------------
 # font assembly
 # --------------------------------------------------------------------------
 
 def build(args):
+    patient = json.loads(Path(args.patient).read_text())
+    o = patient_optics(patient)
+    print(f"patient {patient['id']}: {patient['refraction']['sphere_D']:+.2f}"
+          f" {patient['refraction']['cylinder_D']:+.2f}"
+          f" x {patient['refraction']['axis_deg']}, pupil {o['pupil_mm']} mm")
+    print(f"  1 em = {o['em_arcmin']:.1f} arcmin at "
+          f"{patient['viewing']['distance_m']} m, accommodation "
+          f"{o['accommodation_D']:.2f} D")
+    print(f"  excess power {o['excess_D'][0]:+.3f} / {o['excess_D'][1]:+.3f} D"
+          f" -> blur {o['blur_arcmin'][0]:.1f} / {o['blur_arcmin'][1]:.1f}"
+          f" arcmin")
+    print(f"  blur ellipse semi-axes {o['long_semi_em']:.3f} x "
+          f"{o['short_semi_em']:.3f} em, long axis at "
+          f"{o['long_angle_view_deg']:.0f} deg (patient view), diffraction "
+          f"sigma {o['diffraction_sigma_em']:.4f} em")
+    if args.ghost:
+        print(f"  + stylised ghost {args.ghost} at {args.ghost_shift} em "
+              "(not regular astigmatism)")
+
+    psf = make_psf(o, args.ghost, args.ghost_shift)
+
     src = TTFont(SRC_FONT)
     src_upm = src["head"].unitsPerEm
     src_cmap = src.getBestCmap()
     src_hmtx = src["hmtx"]
     pil_font = ImageFont.truetype(SRC_FONT, S)
 
-    psf = make_psf(args.defocus, args.astig, args.axis, args.ghost,
-                   args.ghost_shift, args.soften)
+    advances, densities = {}, {}
+    for ch in CHARS:
+        adv = int(round(src_hmtx[src_cmap[ord(ch)]][0] * UPM / src_upm))
+        advances[ch] = adv
+        if ch != " ":
+            ink = render_glyph(pil_font, ch, adv * S / UPM)
+            densities[ch] = fftconvolve(ink, psf, mode="same")
+    dmax = max(d.max() for d in densities.values())
+    print(f"  peak light density over all glyphs: {dmax:.3f}")
 
-    n = args.soft_count
-    soft_levels = [args.soft_lo + (args.soft_hi - args.soft_lo) * k / (n - 1)
-                   for k in range(n)]
-    # opacity reached once the k-th layer is drawn is proportional to the
-    # light density there (blurred text looks grey, not black); each layer's
-    # alpha is chosen so the stack composites to that curve
-    targets = [min(args.soft_max, args.soft_gain * t) for t in soft_levels]
-    alphas, prev = [], 0.0
-    for o in targets:
-        alphas.append(1 - (1 - o) / (1 - prev))
-        prev = o
+    # layer levels: n steps between lo and the brightest-glyph peak
+    def levels(lo, hi, n):
+        t = np.linspace(lo, hi, n)
+        mids = np.append((t[:-1] + t[1:]) / 2, t[-1] + (t[1] - t[0]) / 2)
+        return t, mids
 
-    order = [".notdef"]
-    glyphs = {}
-    metrics = {}
-    cmap = {}
-    color_layers = {}
+    soft_t, soft_mid = levels(args.soft_lo, args.soft_hi, args.soft_count)
+    soft_alpha = layer_alphas(
+        np.minimum(args.soft_max, args.soft_gain * soft_mid))
 
+    phys_t, phys_mid = levels(args.phys_lo, dmax * 0.97, args.phys_count)
+    c = o["contrast"]
+    phys_alpha = layer_alphas(1 - srgb_encode(1 - c * np.minimum(phys_mid,
+                                                                  dmax)))
+
+    variants = {
+        "Solid": None,
+        "Soft": (soft_t, soft_alpha, "soft"),
+        "Physical": (phys_t, phys_alpha, "phys"),
+    }
+
+    base_glyphs, metrics, cmap = {}, {}, {}
     nd = TTGlyphPen(None)
-    for (x0, y0, x1, y1) in [(50, 0, 450, 700), (100, 50, 400, 650)]:
-        cw = (x0, y0) == (50, 0)
-        box = [(x0, y0), (x0, y1), (x1, y1), (x1, y0)]
-        if not cw:
-            box = box[::-1]
+    for box, cw in [([(50, 0), (50, 700), (450, 700), (450, 0)], True),
+                    ([(100, 50), (100, 650), (400, 650), (400, 50)], False)]:
+        box = box if cw else box[::-1]
         nd.moveTo(box[0])
-        for p in box[1:]:
-            nd.lineTo(p)
+        for pt in box[1:]:
+            nd.lineTo(pt)
         nd.closePath()
-    glyphs[".notdef"] = nd.glyph()
-    metrics[".notdef"] = (500, 50)
+    base_glyphs[".notdef"] = nd.glyph()
+    metrics[".notdef"] = 500
 
-    density_maps = {}
     for ch in CHARS:
         name = glyph_name(ch)
-        gid = src_cmap[ord(ch)]
-        adv_src = src_hmtx[gid][0]
-        adv = int(round(adv_src * UPM / src_upm * args.tracking))
-        adv_px = adv * S / UPM
-        order.append(name)
         cmap[ord(ch)] = name
+        metrics[name] = advances[ch]
         if ch == " ":
-            glyphs[name] = TTGlyphPen(None).glyph()
-            metrics[name] = (adv, 0)
+            base_glyphs[name] = TTGlyphPen(None).glyph()
             continue
-        ink = render_glyph(pil_font, ch, adv_px)
-        # glyph origin is shifted by (tracking-1)/2 so letters stay centred
-        if args.tracking != 1.0:
-            shift = int(round((adv - adv_src * UPM / src_upm) / 2 * S / UPM))
-            ink = np.roll(ink, shift, axis=1)
-        density = fftconvolve(ink, psf, mode="same")
-        density_maps[ch] = density
-
+        d = densities[ch]
         level = args.solid_level
-        peak = density.max()
-        if peak < level:                   # tiny marks (. , ') would vanish
-            level = peak * 0.75
-        contours = trace(density, level)
-        glyphs[name] = contours_to_glyph(contours)
-        metrics[name] = (adv, 0)
+        if d.max() < level:                 # tiny marks would vanish
+            level = d.max() * 0.75
+        base_glyphs[name] = contours_to_glyph(trace(d, level))
 
-        layers = []
-        for k, t in enumerate(soft_levels):
-            lc = trace(density, t)
-            if not lc:
-                continue
-            lname = f"{name}.blur{k}"
-            glyphs[lname] = contours_to_glyph(lc)
-            metrics[lname] = (adv, 0)
-            layers.append((lname, k))
-        color_layers[name] = layers
+    r, g, b = (int(args.color.lstrip("#")[i:i + 2], 16) / 255
+               for i in (0, 2, 4))
+    out_dir = HERE / "fonts"
+    out_dir.mkdir(exist_ok=True)
 
-    order += [n for n in glyphs if ".blur" in n]
+    for style, spec in variants.items():
+        glyphs = dict(base_glyphs)
+        order = list(base_glyphs)
+        adv = dict(metrics)
+        colr = {}
+        if spec:
+            thresholds, alphas, tag = spec
+            for ch in CHARS[1:]:
+                name = glyph_name(ch)
+                layers = []
+                for k, t in enumerate(thresholds):
+                    lc = trace(densities[ch], t)
+                    if not lc:
+                        continue
+                    lname = f"{name}.{tag}{k}"
+                    glyphs[lname] = contours_to_glyph(lc)
+                    adv[lname] = metrics[name]
+                    order.append(lname)
+                    layers.append((lname, k))
+                if layers:
+                    colr[name] = layers
 
-    # left side bearings from the actual glyf bounds
-    def finish(fb, family, style):
+        fb = FontBuilder(UPM, isTTF=True)
+        fb.setupGlyphOrder(order)
+        fb.setupCharacterMap(cmap)
+        fb.setupGlyf(glyphs)
         glyf = fb.font["glyf"]
         hm = {}
         for n in order:
-            g = glyf[n]
-            g.recalcBounds(glyf)
-            lsb = getattr(g, "xMin", 0) if g.numberOfContours else 0
-            hm[n] = (metrics[n][0], lsb)
+            gl = glyf[n]
+            gl.recalcBounds(glyf)
+            hm[n] = (adv[n], gl.xMin if gl.numberOfContours else 0)
         fb.setupHorizontalMetrics(hm)
         fb.setupHorizontalHeader(ascent=1100, descent=-400)
         fb.setupNameTable({
-            "familyName": family,
+            "familyName": "Astigma",
             "styleName": style,
-            "uniqueFontIdentifier": f"{family}-{style}",
-            "fullName": f"{family} {style}",
-            "psName": f"{family.replace(' ', '')}-{style}",
-            "version": "Version 1.000",
+            "uniqueFontIdentifier": f"Astigma-{style}",
+            "fullName": f"Astigma {style}",
+            "psName": f"Astigma-{style}",
+            "version": "Version 2.000",
             "copyright": "Outlines derived from Liberation Sans "
                          "(SIL Open Font License 1.1)",
             "licenseDescription": "SIL Open Font License 1.1",
-            "description": "Letters as seen with myopic defocus plus "
-                           "astigmatism: silhouettes, not shapes.",
+            "description": f"Letters as patient {patient['id']} sees them: "
+                           "compound myopic astigmatism, distance viewing.",
         })
         fb.setupOS2(sTypoAscender=1100, sTypoDescender=-400, sTypoLineGap=0,
-                    usWinAscent=1300, usWinDescent=500, sxHeight=520,
+                    usWinAscent=1400, usWinDescent=600, sxHeight=520,
                     sCapHeight=720, achVendID="NONE", fsType=0)
         fb.setupPost()
         fb.setupHead(unitsPerEm=UPM, created=timestampNow(),
                      modified=timestampNow())
+        if spec:
+            fb.font["CPAL"] = buildCPAL([[(r, g, b, float(a))
+                                          for a in spec[1]]])
+            fb.font["COLR"] = buildCOLR(colr, version=0)
+        path = out_dir / f"Astigma-{style}.ttf"
+        fb.save(path)
+        fb.font.flavor = "woff2"
+        fb.font.save(out_dir / f"Astigma-{style}.woff2")
+        print("wrote", path.name, "+ woff2,", len(order), "glyphs")
 
-    out_dir = HERE / "fonts"
-    out_dir.mkdir(exist_ok=True)
-
-    # --- Solid: only the base glyphs ------------------------------------
-    solid_order = [n for n in order if ".blur" not in n]
-    fb = FontBuilder(UPM, isTTF=True)
-    fb.setupGlyphOrder(solid_order)
-    fb.setupCharacterMap(cmap)
-    fb.setupGlyf({n: glyphs[n] for n in solid_order})
-    order_backup = order
-    order = solid_order
-    finish(fb, "Astigma", "Solid")
-    order = order_backup
-    p = out_dir / "Astigma-Solid.ttf"
-    fb.save(p)
-    print("wrote", p)
-
-    # --- Soft: base glyphs + COLR layers --------------------------------
-    fb = FontBuilder(UPM, isTTF=True)
-    fb.setupGlyphOrder(order)
-    fb.setupCharacterMap(cmap)
-    fb.setupGlyf(glyphs)
-    finish(fb, "Astigma", "Soft")
-    r, g, b = (int(args.color.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4))
-    palette = [(r, g, b, float(a)) for a in alphas]
-    fb.font["CPAL"] = buildCPAL([palette])
-    fb.font["COLR"] = buildCOLR({k: v for k, v in color_layers.items() if v},
-                                version=0)
-    p = out_dir / "Astigma-Soft.ttf"
-    fb.save(p)
-    print("wrote", p)
-
-    for f in ("Astigma-Solid", "Astigma-Soft"):
-        t = TTFont(out_dir / f"{f}.ttf")
-        t.flavor = "woff2"
-        t.save(out_dir / f"{f}.woff2")
-        print("wrote", out_dir / f"{f}.woff2")
-
-    return density_maps, psf
+    return o, psf
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument("--defocus", type=float, default=0.13,
-                    help="circle-of-confusion radius, em (myopia)")
-    ap.add_argument("--astig", type=float, default=0.15,
-                    help="extra blur along the astigmatic axis, em")
-    ap.add_argument("--axis", type=float, default=15.0,
-                    help="astigmatic axis, degrees from horizontal")
-    ap.add_argument("--ghost", type=float, default=0.4,
-                    help="energy of the ghost image (0..1)")
-    ap.add_argument("--ghost-shift", type=float, default=0.17,
-                    help="ghost offset along the axis, em")
-    ap.add_argument("--soften", type=float, default=0.02,
-                    help="gaussian softening of the PSF edge, em")
-    ap.add_argument("--solid-level", type=float, default=0.17,
+    ap.add_argument("--patient", default=str(HERE / "patient.json"),
+                    help="patient file: refraction, pupil, viewing scene")
+    ap.add_argument("--ghost", type=float, default=0.0,
+                    help="OPTIONAL stylised doubling (irregular astigmatism /"
+                         " higher-order aberrations), energy 0..1")
+    ap.add_argument("--ghost-shift", type=float, default=0.15,
+                    help="ghost offset along the long blur axis, em")
+    ap.add_argument("--solid-level", type=float, default=0.15,
                     help="density threshold for the solid outline")
-    ap.add_argument("--soft-count", type=int, default=16,
-                    help="number of translucent layers in the soft version")
-    ap.add_argument("--soft-lo", type=float, default=0.025,
-                    help="density of the faintest soft layer")
-    ap.add_argument("--soft-hi", type=float, default=0.24,
-                    help="density of the darkest soft layer")
-    ap.add_argument("--soft-gain", type=float, default=3.6,
-                    help="opacity per unit density in the soft version")
-    ap.add_argument("--soft-max", type=float, default=0.86,
-                    help="maximum opacity of the soft version")
+    ap.add_argument("--soft-count", type=int, default=16)
+    ap.add_argument("--soft-lo", type=float, default=0.02)
+    ap.add_argument("--soft-hi", type=float, default=0.22)
+    ap.add_argument("--soft-gain", type=float, default=3.8,
+                    help="opacity per unit density (contrast boost)")
+    ap.add_argument("--soft-max", type=float, default=0.86)
+    ap.add_argument("--phys-count", type=int, default=16)
+    ap.add_argument("--phys-lo", type=float, default=0.02)
     ap.add_argument("--color", default="#000000",
-                    help="ink colour of the soft (colour-font) version")
-    ap.add_argument("--tracking", type=float, default=1.0,
-                    help="advance-width multiplier")
+                    help="ink colour of the colour-font versions")
     build(ap.parse_args())
 
 
