@@ -6,7 +6,7 @@
 <title>Babel Diptych</title>
 <style>
 /* Left panel: one page of a book from the Library of Babel, set in Astigma.
-   Right panel: random YouTube Shorts sliding down two lanes, endlessly.
+   Right panel: one Shorts player; when a short ends, the next random one plays.
    Wall, two hinged panels of the same size; stacks on narrow screens. */
 @font-face{font-family:"Astigma Soft";src:url(../fonts/Astigma-Soft.woff2) format("woff2")}
 @font-face{font-family:"Astigma Physical";src:url(../fonts/Astigma-Physical.woff2) format("woff2")}
@@ -20,18 +20,16 @@ body{background:var(--wall);color:var(--ink);font:14px/1.5 system-ui,-apple-syst
 .page{background:var(--paper);color:#111;padding:calc(var(--h)*.07) calc(var(--h)*.05) calc(var(--h)*.035);display:flex;flex-direction:column}
 .page pre{margin:0 auto;width:max-content;font:calc(var(--h)*.0124)/1.45 var(--face);white-space:pre;overflow:hidden;flex:1}
 .page .folio{font:calc(var(--h)*.013)/1 var(--face);text-align:center}
-.screen{background:var(--screen);display:grid;grid-template-columns:1fr 1fr;gap:calc(var(--h)*.016);padding:0 calc(var(--h)*.016)}
-.lane{position:relative;overflow:hidden}
-.card{position:absolute;left:0;right:0;top:0;will-change:transform}
-.card .v{position:relative;width:100%;aspect-ratio:9/16;background:#141414;border-radius:6px;overflow:hidden}
-.card iframe{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none}
-.card .ph{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:12%;color:#6d685f;font-size:max(11px,calc(var(--h)*.016));background:repeating-linear-gradient(0deg,#151515 0 3px,#121212 3px 6px)}
-.card .q{color:#6d685f;font-size:max(11px,calc(var(--h)*.013));padding:4px 2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px max(4vw,16px) 14px;color:var(--muted);font-size:13px}
+.screen{background:var(--screen);display:grid;place-items:center}
+.player{position:relative;height:100%;aspect-ratio:9/16;max-width:100%;background:#111}
+.player iframe,.player>div{position:absolute;inset:0;width:100%;height:100%;border:0}
+.ph{display:grid;place-items:center;text-align:center;padding:12%;color:#6d685f;font-size:max(12px,calc(var(--h)*.017));background:repeating-linear-gradient(0deg,#151515 0 3px,#121212 3px 6px)}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px max(4vw,16px) 14px;color:var(--muted);font-size:13px}
 .bar label{display:flex;align-items:center;gap:6px}
-.bar input,.bar select,.bar button{font:inherit;font-size:14px;color:var(--ink);background:#262421;border:1px solid #3a3733;border-radius:6px;padding:5px 8px}
+.bar select,.bar button{font:inherit;font-size:14px;color:var(--ink);background:#262421;border:1px solid #3a3733;border-radius:6px;padding:5px 10px}
 .bar button{cursor:pointer}
 .bar button:hover{border-color:var(--accent)}
+.bar button:disabled{opacity:.5;cursor:default}
 #status{margin-left:auto;color:var(--muted)}
 #status.err{color:#ff8b7a}
 @media (max-width:760px){
@@ -49,28 +47,35 @@ body{background:var(--wall);color:var(--ink);font:14px/1.5 system-ui,-apple-syst
     <div class="folio" id="folio"></div>
   </section>
   <section class="panel screen" aria-label="임의의 쇼츠">
-    <div class="lane" id="lane0"></div>
-    <div class="lane" id="lane1"></div>
+    <div class="player">
+      <div id="ph" class="ph">쇼츠를 불러오는 중</div>
+      <div id="yt"></div>
+    </div>
   </section>
 </main>
-<form class="bar" id="bar" onsubmit="return false">
+<div class="bar">
   <label>서체 <select id="face">
     <option value="Astigma Soft">Soft</option>
     <option value="Astigma Physical">Physical</option>
     <option value="Astigma Solid">Solid</option>
   </select></label>
   <button type="button" id="turn">다른 쪽</button>
-  <label>속도 <input id="speed" type="range" min="0" max="80" value="28" style="width:7em;padding:0"></label>
-  <button type="button" id="pause">멈춤</button>
+  <button type="button" id="next" disabled>다음 쇼츠</button>
+  <button type="button" id="pause" disabled>멈춤</button>
+  <button type="button" id="sound" disabled>소리 켜기</button>
   <span id="status"></span>
-</form>
+</div>
 <script>
 {
   const $ = id => document.getElementById(id);
   const store = {
     get(k) { try { return localStorage.getItem(k); } catch { return null; } },
-    set(k, v) { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch {} },
+    set(k, v) { try { localStorage.setItem(k, v); } catch {} },
   };
+  function status(msg, err) {
+    $("status").textContent = msg;
+    $("status").className = err ? "err" : "";
+  }
 
   /* ---------- left: a page of the Library of Babel ---------- */
   // 25 symbols as in the story: 22 letters, comma, period, space.
@@ -100,125 +105,114 @@ body{background:var(--wall);color:var(--ink);font:14px/1.5 system-ui,-apple-syst
   $("face").onchange = applyFace;
   applyFace();
 
-  /* ---------- right: random Shorts from the local server ---------- */
+  /* ---------- right: one Shorts player ---------- */
   // diptych/server.py reads YouTube's search page for a random three-letter
   // query (Babel letters + "#shorts") and returns embeddable Shorts ids.
   const queue = [];
-  let fetching = false, failed = false, served = 0, backoff = 0;
+  let fetching = null, player = null, current = null, played = 0, stallTimer = 0;
+  let fails = 0;                 // videos in a row that never played
+  const MAX_FAILS = 8;
 
-  function status(msg, err) {
-    $("status").textContent = msg;
-    $("status").className = err ? "err" : "";
-  }
   async function refill() {
-    if (fetching || queue.length >= 8 || Date.now() < backoff) return;
-    if (location.protocol === "file:") {
-      failed = true;
-      status("python3 diptych/server.py 로 띄운 뒤 http://localhost:8000/diptych/ 로 여세요.", true);
+    if (fetching) return fetching;
+    fetching = (async () => {
+      try {
+        const res = await fetch("/api/shorts", { cache: "no-store" });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
+        for (const it of body.items || [])
+          if (typeof it.id === "string" && /^[\w-]{11}$/.test(it.id)) queue.push(it);
+      } catch (e) {
+        status(`쇼츠를 못 가져왔습니다 (${e.message}). 잠시 뒤 다시 시도합니다.`, true);
+        await new Promise(r => setTimeout(r, 15000));
+      } finally {
+        fetching = null;
+      }
+    })();
+    return fetching;
+  }
+  async function nextItem() {
+    while (!queue.length) await refill();
+    if (queue.length < 5) refill();
+    return queue.shift();
+  }
+  function showStatus() {
+    status(`검색어 “${current.q}” · ${played}번째 쇼츠`);
+  }
+  function skip() {
+    if (++fails >= MAX_FAILS) {
+      clearTimeout(stallTimer);
+      status(`쇼츠 ${MAX_FAILS}편이 연달아 재생되지 않아 멈췄습니다. YouTube가 이 브라우저나 네트워크에서 재생을 막는 것 같습니다. "다음 쇼츠"로 다시 시도할 수 있습니다.`, true);
       return;
     }
-    fetching = true;
-    try {
-      const res = await fetch("/api/shorts", { cache: "no-store" });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
-      for (const it of body.items || []) {
-        if (typeof it.id === "string" && /^[\w-]{11}$/.test(it.id)) queue.push(it);
-      }
-      failed = false;
-      fillPlaceholders();
-      status(`검색어 “${body.query}” · 지금까지 ${served}편 · 대기 ${queue.length}편`);
-      if (!body.items?.length) backoff = Date.now() + 3000;
-    } catch (e) {
-      failed = true;
-      backoff = Date.now() + 15000;       // retry later; YouTube may be throttling
-      status(`쇼츠를 못 가져왔습니다 (${e.message}). 15초 뒤 다시 시도합니다.`, true);
-    } finally {
-      fetching = false;
-    }
+    playNext();
+  }
+  async function playNext() {
+    clearTimeout(stallTimer);
+    current = await nextItem();
+    played++;
+    player.loadVideoById(current.id);
+    showStatus();
+    // a video that never starts (region lock, removed) is skipped
+    stallTimer = setTimeout(() => {
+      if (player.getPlayerState?.() !== YT.PlayerState.PLAYING) skip();
+    }, 12000);
   }
 
-  /* ---------- lanes: cards slide down forever ---------- */
-  const lanes = [$("lane0"), $("lane1")].map((el, i) => ({ el, cards: [], rate: i ? 1.18 : 1 }));
-  function fill(card) {
-    const v = card.querySelector(".v"), q = card.querySelector(".q");
-    v.replaceChildren();
-    const item = queue.shift();
-    if (item) {
-      served++;
-      const f = document.createElement("iframe");
-      f.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(item.id)}` +
-        `?autoplay=1&mute=1&loop=1&playlist=${encodeURIComponent(item.id)}` +
-        "&controls=0&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3";
-      f.allow = "autoplay; encrypted-media; picture-in-picture";
-      f.title = "YouTube Shorts";
-      v.append(f);
-      q.textContent = `검색어 “${item.q}”`;
-      card.dataset.empty = "";
-    } else {
-      const ph = document.createElement("div");
-      ph.className = "ph";
-      ph.textContent = failed ? "쇼츠를 불러오지 못했습니다" : "쇼츠를 불러오는 중";
-      v.append(ph);
-      q.textContent = " ";
-      card.dataset.empty = "1";
-    }
-    refill();
-  }
-  function makeCard() {
-    const card = document.createElement("div");
-    card.className = "card";
-    const v = document.createElement("div");
-    v.className = "v";
-    const q = document.createElement("div");
-    q.className = "q";
-    card.append(v, q);
-    fill(card);
-    return card;
-  }
-  // when a batch arrives, swap placeholders still on screen for videos
-  function fillPlaceholders() {
-    for (const lane of lanes)
-      for (const c of [...lane.cards].reverse())
-        if (c.el.dataset.empty && queue.length) fill(c.el);
-  }
-  function cardHeight(lane) {
-    return lane.el.clientWidth * 16 / 9 + lane.el.clientHeight * 0.03;
-  }
-  function step(lane, dy) {
-    const H = lane.el.clientHeight, h = cardHeight(lane), gap = H * 0.025;
-    for (const c of lane.cards) c.y += dy;
-    // drop cards that left the bottom (removing the iframe stops playback)
-    while (lane.cards.length && lane.cards[lane.cards.length - 1].y > H) lane.cards.pop().el.remove();
-    // feed new cards in above the top edge
-    while (!lane.cards.length || lane.cards[0].y > -gap) {
-      const y = lane.cards.length ? lane.cards[0].y - h - gap : H - h * (lane.rate > 1 ? 0.55 : 1.05);
-      const el = makeCard();
-      lane.el.prepend(el);
-      lane.cards.unshift({ el, y });
-    }
-    for (const c of lane.cards) c.el.style.transform = `translateY(${c.y.toFixed(1)}px)`;
-  }
+  window.onYouTubeIframeAPIReady = async () => {
+    current = await nextItem();
+    played = 1;
+    player = new YT.Player("yt", {
+      host: "https://www.youtube-nocookie.com",
+      videoId: current.id,
+      playerVars: { autoplay: 1, mute: 1, controls: 0, playsinline: 1, rel: 0,
+                    modestbranding: 1, iv_load_policy: 3, disablekb: 1 },
+      events: {
+        onReady: e => {
+          $("ph").hidden = true;
+          e.target.mute();
+          e.target.playVideo();
+          for (const id of ["next", "pause", "sound"]) $(id).disabled = false;
+          showStatus();
+          stallTimer = setTimeout(() => {
+            if (player.getPlayerState() !== YT.PlayerState.PLAYING) skip();
+          }, 12000);
+        },
+        onStateChange: e => {
+          if (e.data === YT.PlayerState.ENDED) playNext();
+          if (e.data === YT.PlayerState.PLAYING) { clearTimeout(stallTimer); fails = 0; }
+          $("pause").textContent = e.data === YT.PlayerState.PAUSED ? "재생" : "멈춤";
+        },
+        onError: () => setTimeout(skip, 400),       // not embeddable, removed, ...
+      },
+    });
+  };
 
-  let paused = false, last = performance.now();
-  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (reduce) $("speed").value = 0;
-  $("pause").onclick = () => { paused = !paused; $("pause").textContent = paused ? "재생" : "멈춤"; };
+  $("next").onclick = () => { fails = 0; playNext(); };
+  $("pause").onclick = () => {
+    if (player.getPlayerState() === YT.PlayerState.PAUSED) player.playVideo();
+    else { clearTimeout(stallTimer); player.pauseVideo(); }
+  };
+  $("sound").onclick = () => {
+    if (player.isMuted()) { player.unMute(); $("sound").textContent = "소리 끄기"; }
+    else { player.mute(); $("sound").textContent = "소리 켜기"; }
+  };
   document.addEventListener("keydown", e => {
-    if (e.code === "Space" && !/INPUT|SELECT|BUTTON/.test(document.activeElement.tagName)) {
-      e.preventDefault(); $("pause").click();
-    }
+    if (!player || /SELECT|BUTTON/.test(document.activeElement.tagName)) return;
+    if (e.code === "Space") { e.preventDefault(); $("pause").click(); }
+    if (e.code === "ArrowDown" || e.code === "ArrowRight") playNext();
   });
-  function frame(now) {
-    const dt = Math.min(0.1, (now - last) / 1000);
-    last = now;
-    const v = paused || document.hidden ? 0 : +$("speed").value;
-    const scale = lanes[0].el.clientHeight / 800;         // speed in "800px panel" units
-    for (const lane of lanes) step(lane, v * lane.rate * scale * dt);
-    requestAnimationFrame(frame);
+
+  if (location.protocol === "file:") {
+    $("ph").textContent = "python3 diptych/server.py 로 띄운 뒤 http://localhost:8000/diptych/ 로 여세요";
+    status("로컬 서버 없이 파일로 열었습니다.", true);
+  } else {
+    refill();
+    const s = document.createElement("script");
+    s.src = "https://www.youtube.com/iframe_api";
+    s.onerror = () => status("YouTube 플레이어 스크립트를 불러오지 못했습니다.", true);
+    document.head.append(s);
   }
-  refill();
-  requestAnimationFrame(frame);
 }
 </script>
 </body>
