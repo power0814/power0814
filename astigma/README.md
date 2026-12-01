@@ -97,3 +97,29 @@ python3 build.py --solid-level 0.10                # Solid를 더 뚱뚱하게
 ## 라이선스
 
 윤곽은 Liberation Sans(SIL Open Font License 1.1)에서 파생했으므로 결과 폰트도 OFL 1.1을 따른다.
+
+## 딥티크: 바벨의 한 쪽과 끝없이 내려오는 쇼츠
+
+`diptych/index.html`은 두 패널짜리 페이지다. 왼쪽은 바벨의 도서관 규칙(25개 기호, 40줄 × 80자)으로
+매번 새로 생성하는 한 쪽을 Astigma로 조판하고, 오른쪽은 YouTube 쇼츠가 두 줄로 천천히 계속 내려온다.
+
+![diptych](renders/diptych.png)
+
+- 쇼츠는 YouTube Data API v3로 찾는다. 검색어는 바벨의 22글자에서 뽑은 무작위 세 글자 + `#shorts`이고,
+  임베드 가능하고 3분 이하인 영상만 남긴다. 화면 아래로 빠진 영상은 iframe째 지워서 재생도 멈춘다.
+- 검색 한 번이 할당량 100을 쓰고 영상 50개 남짓을 가져온다. 기본 할당량(하루 10,000)이면 검색 약 100번,
+  기본 속도로 몇 시간 정도 돌릴 수 있다. 오른쪽 아래에 이번 세션 사용량이 나온다.
+- 서체(Soft·Physical·Solid), 속도, 멈춤(스페이스바), 다른 쪽 넘기기를 아래 막대에서 바꾼다.
+
+실행:
+
+```sh
+cd astigma
+python3 -m http.server 8000      # file:// 로 열면 YouTube 임베드가 막힐 수 있다
+# 브라우저에서 http://localhost:8000/diptych/
+```
+
+API 키는 Google Cloud Console에서 프로젝트를 만들고 YouTube Data API v3를 켠 뒤 발급한다.
+페이지 아래 칸에 붙여 넣으면 그 브라우저에만 저장된다. 매번 넣기 싫으면 `diptych/config.example.js`를
+`config.local.js`로 복사해 키를 적는다(git에 올라가지 않는다). 키는 브라우저에서 바로 쓰이므로
+"웹사이트" 제한을 `http://localhost:8000/*`로 걸어 두는 게 좋다.

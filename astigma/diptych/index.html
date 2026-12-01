@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Babel Diptych</title>
+<style>
+/* Left panel: one page of a book from the Library of Babel, set in Astigma.
+   Right panel: random YouTube Shorts sliding down two lanes, endlessly.
+   Wall, two hinged panels of the same size; stacks on narrow screens. */
+@font-face{font-family:"Astigma Soft";src:url(../fonts/Astigma-Soft.woff2) format("woff2")}
+@font-face{font-family:"Astigma Physical";src:url(../fonts/Astigma-Physical.woff2) format("woff2")}
+@font-face{font-family:"Astigma Solid";src:url(../fonts/Astigma-Solid.woff2) format("woff2")}
+:root{--wall:#1b1a18;--frame:#0b0a09;--paper:#fbf8f1;--screen:#050505;--ink:#ece7dc;--muted:#9a9488;--accent:#e8c66a;--face:"Astigma Soft"}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--wall);color:var(--ink);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden;display:flex;flex-direction:column}
+.wall{flex:1;display:flex;align-items:center;justify-content:center;gap:clamp(8px,1.2vw,16px);padding:24px max(4vw,16px) 8px}
+.panel{--h:min(calc(100vh - 120px),calc((92vw - 16px) / 2 / .62));height:var(--h);aspect-ratio:.62;flex:none;position:relative;border:10px solid var(--frame);box-shadow:0 18px 40px rgba(0,0,0,.45);overflow:hidden}
+.page{background:var(--paper);color:#111;padding:calc(var(--h)*.07) calc(var(--h)*.05) calc(var(--h)*.035);display:flex;flex-direction:column}
+.page pre{margin:0 auto;width:max-content;font:calc(var(--h)*.0124)/1.45 var(--face);white-space:pre;overflow:hidden;flex:1}
+.page .folio{font:calc(var(--h)*.013)/1 var(--face);text-align:center}
+.screen{background:var(--screen);display:grid;grid-template-columns:1fr 1fr;gap:calc(var(--h)*.016);padding:0 calc(var(--h)*.016)}
+.lane{position:relative;overflow:hidden}
+.card{position:absolute;left:0;right:0;top:0;will-change:transform}
+.card .v{position:relative;width:100%;aspect-ratio:9/16;background:#141414;border-radius:6px;overflow:hidden}
+.card iframe{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none}
+.card .ph{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:12%;color:#6d685f;font-size:max(11px,calc(var(--h)*.016));background:repeating-linear-gradient(0deg,#151515 0 3px,#121212 3px 6px)}
+.card .q{color:#6d685f;font-size:max(11px,calc(var(--h)*.013));padding:4px 2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px max(4vw,16px) 14px;color:var(--muted);font-size:13px}
+.bar label{display:flex;align-items:center;gap:6px}
+.bar input,.bar select,.bar button{font:inherit;font-size:14px;color:var(--ink);background:#262421;border:1px solid #3a3733;border-radius:6px;padding:5px 8px}
+.bar button{cursor:pointer}
+.bar button:hover{border-color:var(--accent)}
+#key{width:16em}
+#status{margin-left:auto;color:var(--muted)}
+#status.err{color:#ff8b7a}
+@media (max-width:760px){
+  body{overflow:auto}
+  .wall{flex-direction:column;padding-top:16px}
+  .panel{--h:calc((100vw - 32px) / .62)}
+  #status{margin-left:0;width:100%}
+}
+</style>
+</head>
+<body>
+<main class="wall">
+  <section class="panel page" aria-label="바벨의 도서관, 한 쪽">
+    <pre id="text"></pre>
+    <div class="folio" id="folio"></div>
+  </section>
+  <section class="panel screen" aria-label="임의의 쇼츠">
+    <div class="lane" id="lane0"></div>
+    <div class="lane" id="lane1"></div>
+  </section>
+</main>
+<form class="bar" id="bar">
+  <label>서체 <select id="face">
+    <option value="Astigma Soft">Soft</option>
+    <option value="Astigma Physical">Physical</option>
+    <option value="Astigma Solid">Solid</option>
+  </select></label>
+  <button type="button" id="turn">다른 쪽</button>
+  <label>속도 <input id="speed" type="range" min="0" max="80" value="28" style="width:7em;padding:0"></label>
+  <button type="button" id="pause">멈춤</button>
+  <label>YouTube API 키 <input id="key" type="password" autocomplete="off" placeholder="AIza…"></label>
+  <button type="submit">적용</button>
+  <span id="status"></span>
+</form>
+<script src="config.local.js" onerror="this.remove()"></script>
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+    set(k, v) { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch {} },
+  };
+
+  /* ---------- left: a page of the Library of Babel ---------- */
+  // 25 symbols as in the story: 22 letters, comma, period, space.
+  const LETTERS = "abcdefghijlmnoprstuvyz";
+  const SYMBOLS = LETTERS + ",. ";
+  const rng = seed => () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  function turnPage() {
+    const seed = 1 + Math.floor(Math.random() * 2147483646);
+    const r = rng(seed);
+    const lines = [];
+    for (let i = 0; i < 40; i++) {
+      let s = "";
+      for (let j = 0; j < 80; j++) s += SYMBOLS[Math.floor(r() * 25)];
+      lines.push(s);
+    }
+    $("text").textContent = lines.join("\n");
+    $("folio").textContent = String(1 + seed % 410);
+  }
+  turnPage();
+  $("turn").onclick = turnPage;
+  const savedFace = store.get("diptych-face");
+  if (savedFace) $("face").value = savedFace;
+  const applyFace = () => {
+    document.documentElement.style.setProperty("--face", `"${$("face").value}"`);
+    store.set("diptych-face", $("face").value);
+  };
+  $("face").onchange = applyFace;
+  applyFace();
+
+  /* ---------- right: random Shorts ---------- */
+  const API = "https://www.googleapis.com/youtube/v3/";
+  const MAX_SECONDS = 180;            // Shorts may run up to 3 minutes
+  let key = window.YT_API_KEY || store.get("yt-key") || "";
+  $("key").value = key;
+  const queue = [], seen = new Set();
+  let fetching = false, quota = 0, failed = false;
+
+  function status(msg, err) {
+    $("status").textContent = msg;
+    $("status").className = err ? "err" : "";
+  }
+  function randomQuery() {
+    let q = "";
+    for (let i = 0; i < 3; i++) q += LETTERS[Math.floor(Math.random() * LETTERS.length)];
+    return q;
+  }
+  function seconds(iso) {
+    const m = /PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(iso || "");
+    return m ? (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0) : Infinity;
+  }
+  async function call(path, params) {
+    const u = new URL(API + path);
+    for (const [k, v] of Object.entries({ ...params, key })) u.searchParams.set(k, v);
+    const res = await fetch(u);
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body?.error?.errors?.[0]?.reason || body?.error?.message || res.status);
+    return body;
+  }
+  async function refill() {
+    if (fetching || failed || !key || queue.length >= 8) return;
+    fetching = true;
+    const q = randomQuery();
+    try {
+      status(`“${q}” 검색 중…`);
+      const found = await call("search", {
+        part: "id", type: "video", videoDuration: "short", videoEmbeddable: "true",
+        maxResults: "50", q: `${q} #shorts`, safeSearch: "moderate",
+        order: ["relevance", "date", "viewCount", "rating"][Math.floor(Math.random() * 4)],
+      });
+      quota += 100;
+      const ids = (found.items || []).map(i => i.id?.videoId).filter(id => id && !seen.has(id));
+      if (ids.length) {
+        const info = await call("videos", { part: "contentDetails,status", id: ids.join(",") });
+        quota += 1;
+        const ok = (info.items || []).filter(v =>
+          v.status?.embeddable && seconds(v.contentDetails?.duration) <= MAX_SECONDS);
+        for (const v of ok.sort(() => Math.random() - .5)) {
+          seen.add(v.id);
+          queue.push({ id: v.id, q });
+        }
+      }
+      status(`대기 ${queue.length}편 · 이번 세션 API 사용량 약 ${quota} / 하루 10,000`);
+    } catch (e) {
+      const reason = String(e.message);
+      const msg = {
+        quotaExceeded: "오늘 API 할당량을 다 썼습니다. 내일(태평양 시간 자정) 다시 채워집니다.",
+        keyInvalid: "API 키가 올바르지 않습니다.",
+        accessNotConfigured: "이 키의 프로젝트에서 YouTube Data API v3를 켜야 합니다.",
+        forbidden: "이 키로는 요청이 거부됐습니다. 키의 사용 제한(리퍼러)을 확인하세요.",
+      }[reason] || `API 오류: ${reason}`;
+      status(msg, true);
+      if (["quotaExceeded", "keyInvalid", "accessNotConfigured", "forbidden"].includes(reason)) failed = true;
+    } finally {
+      fetching = false;
+    }
+  }
+
+  $("bar").addEventListener("submit", e => {
+    e.preventDefault();
+    key = $("key").value.trim();
+    store.set("yt-key", key);
+    failed = false;
+    if (key) refill(); else status("API 키를 넣으면 영상이 내려옵니다.");
+  });
+
+  /* ---------- lanes: cards slide down forever ---------- */
+  const lanes = [$("lane0"), $("lane1")].map((el, i) => ({ el, cards: [], rate: i ? 1.18 : 1 }));
+  function makeCard() {
+    const card = document.createElement("div");
+    card.className = "card";
+    const v = document.createElement("div");
+    v.className = "v";
+    const q = document.createElement("div");
+    q.className = "q";
+    const item = queue.shift();
+    if (item) {
+      const f = document.createElement("iframe");
+      f.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(item.id)}` +
+        `?autoplay=1&mute=1&loop=1&playlist=${encodeURIComponent(item.id)}` +
+        "&controls=0&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3";
+      f.allow = "autoplay; encrypted-media; picture-in-picture";
+      f.title = "YouTube Shorts";
+      f.loading = "lazy";
+      v.append(f);
+      q.textContent = `검색어 “${item.q}”`;
+    } else {
+      const ph = document.createElement("div");
+      ph.className = "ph";
+      ph.textContent = key ? (failed ? "영상을 더 불러올 수 없습니다" : "영상을 불러오는 중") : "API 키를 넣으면 이 자리에 쇼츠가 내려옵니다";
+      v.append(ph);
+      q.textContent = " ";
+    }
+    card.append(v, q);
+    refill();
+    return card;
+  }
+  function cardHeight(lane) {
+    return lane.el.clientWidth * 16 / 9 + lane.el.clientHeight * 0.03;
+  }
+  function step(lane, dy) {
+    const H = lane.el.clientHeight, h = cardHeight(lane), gap = H * 0.025;
+    for (const c of lane.cards) c.y += dy;
+    // drop cards that left the bottom (removing the iframe stops playback)
+    while (lane.cards.length && lane.cards[lane.cards.length - 1].y > H) lane.cards.pop().el.remove();
+    // feed new cards in above the top edge
+    while (!lane.cards.length || lane.cards[0].y > -gap) {
+      const y = lane.cards.length ? lane.cards[0].y - h - gap : H - h * (lane.rate > 1 ? 0.55 : 1.05);
+      const el = makeCard();
+      lane.el.prepend(el);
+      lane.cards.unshift({ el, y });
+    }
+    for (const c of lane.cards) c.el.style.transform = `translateY(${c.y.toFixed(1)}px)`;
+  }
+
+  let paused = false, last = performance.now();
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduce) $("speed").value = 0;
+  $("pause").onclick = () => { paused = !paused; $("pause").textContent = paused ? "재생" : "멈춤"; };
+  document.addEventListener("keydown", e => {
+    if (e.code === "Space" && !/INPUT|SELECT|BUTTON/.test(document.activeElement.tagName)) {
+      e.preventDefault(); $("pause").click();
+    }
+  });
+  function frame(now) {
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    const v = paused || document.hidden ? 0 : +$("speed").value;
+    const scale = lanes[0].el.clientHeight / 800;         // speed in "800px panel" units
+    for (const lane of lanes) step(lane, v * lane.rate * scale * dt);
+    requestAnimationFrame(frame);
+  }
+  if (!key) status("API 키를 넣으면 영상이 내려옵니다.");
+  else refill();
+  requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
