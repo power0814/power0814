@@ -105,21 +105,18 @@ python3 build.py --solid-level 0.10                # Solid를 더 뚱뚱하게
 
 ![diptych](renders/diptych.png)
 
-- 쇼츠는 YouTube Data API v3로 찾는다. 검색어는 바벨의 22글자에서 뽑은 무작위 세 글자 + `#shorts`이고,
-  임베드 가능하고 3분 이하인 영상만 남긴다. 화면 아래로 빠진 영상은 iframe째 지워서 재생도 멈춘다.
-- 검색 한 번이 할당량 100을 쓰고 영상 50개 남짓을 가져온다. 기본 할당량(하루 10,000)이면 검색 약 100번,
-  기본 속도로 몇 시간 정도 돌릴 수 있다. 오른쪽 아래에 이번 세션 사용량이 나온다.
+- API 키 없이 돈다. `diptych/server.py`가 YouTube 검색 결과 페이지를 직접 읽어 `/shorts/<id>` 링크를 뽑고,
+  YouTube의 공개 oEmbed 주소로 다른 사이트 삽입이 막힌 영상을 걸러 낸 뒤 페이지에 넘긴다.
+  검색어는 바벨의 22글자에서 뽑은 무작위 세 글자 + `#shorts`다.
+- 화면 아래로 빠진 영상은 iframe째 지워서 재생도 멈춘다. 처음 뜨는 빈 카드는 영상이 도착하면 그 자리에서 채워진다.
+- YouTube에 너무 자주 묻지 않도록 검색 사이 간격을 2초 이상 둔다. 검색 한 번에 보통 20–30편이 나온다.
+  YouTube가 페이지 구조를 바꾸면 링크를 못 뽑을 수 있다. 그때는 오른쪽 아래에 오류가 뜬다.
 - 서체(Soft·Physical·Solid), 속도, 멈춤(스페이스바), 다른 쪽 넘기기를 아래 막대에서 바꾼다.
 
-실행:
+실행 (Python 표준 라이브러리만 쓴다):
 
 ```sh
 cd astigma
-python3 -m http.server 8000      # file:// 로 열면 YouTube 임베드가 막힐 수 있다
+python3 diptych/server.py        # 다른 포트: --port 8080
 # 브라우저에서 http://localhost:8000/diptych/
 ```
-
-API 키는 Google Cloud Console에서 프로젝트를 만들고 YouTube Data API v3를 켠 뒤 발급한다.
-페이지 아래 칸에 붙여 넣으면 그 브라우저에만 저장된다. 매번 넣기 싫으면 `diptych/config.example.js`를
-`config.local.js`로 복사해 키를 적는다(git에 올라가지 않는다). 키는 브라우저에서 바로 쓰이므로
-"웹사이트" 제한을 `http://localhost:8000/*`로 걸어 두는 게 좋다.

@@ -32,7 +32,6 @@ body{background:var(--wall);color:var(--ink);font:14px/1.5 system-ui,-apple-syst
 .bar input,.bar select,.bar button{font:inherit;font-size:14px;color:var(--ink);background:#262421;border:1px solid #3a3733;border-radius:6px;padding:5px 8px}
 .bar button{cursor:pointer}
 .bar button:hover{border-color:var(--accent)}
-#key{width:16em}
 #status{margin-left:auto;color:var(--muted)}
 #status.err{color:#ff8b7a}
 @media (max-width:760px){
@@ -54,7 +53,7 @@ body{background:var(--wall);color:var(--ink);font:14px/1.5 system-ui,-apple-syst
     <div class="lane" id="lane1"></div>
   </section>
 </main>
-<form class="bar" id="bar">
+<form class="bar" id="bar" onsubmit="return false">
   <label>서체 <select id="face">
     <option value="Astigma Soft">Soft</option>
     <option value="Astigma Physical">Physical</option>
@@ -63,11 +62,8 @@ body{background:var(--wall);color:var(--ink);font:14px/1.5 system-ui,-apple-syst
   <button type="button" id="turn">다른 쪽</button>
   <label>속도 <input id="speed" type="range" min="0" max="80" value="28" style="width:7em;padding:0"></label>
   <button type="button" id="pause">멈춤</button>
-  <label>YouTube API 키 <input id="key" type="password" autocomplete="off" placeholder="AIza…"></label>
-  <button type="submit">적용</button>
   <span id="status"></span>
 </form>
-<script src="config.local.js" onerror="this.remove()"></script>
 <script>
 {
   const $ = id => document.getElementById(id);
@@ -104,84 +100,71 @@ body{background:var(--wall);color:var(--ink);font:14px/1.5 system-ui,-apple-syst
   $("face").onchange = applyFace;
   applyFace();
 
-  /* ---------- right: random Shorts ---------- */
-  const API = "https://www.googleapis.com/youtube/v3/";
-  const MAX_SECONDS = 180;            // Shorts may run up to 3 minutes
-  let key = window.YT_API_KEY || store.get("yt-key") || "";
-  $("key").value = key;
-  const queue = [], seen = new Set();
-  let fetching = false, quota = 0, failed = false;
+  /* ---------- right: random Shorts from the local server ---------- */
+  // diptych/server.py reads YouTube's search page for a random three-letter
+  // query (Babel letters + "#shorts") and returns embeddable Shorts ids.
+  const queue = [];
+  let fetching = false, failed = false, served = 0, backoff = 0;
 
   function status(msg, err) {
     $("status").textContent = msg;
     $("status").className = err ? "err" : "";
   }
-  function randomQuery() {
-    let q = "";
-    for (let i = 0; i < 3; i++) q += LETTERS[Math.floor(Math.random() * LETTERS.length)];
-    return q;
-  }
-  function seconds(iso) {
-    const m = /PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(iso || "");
-    return m ? (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0) : Infinity;
-  }
-  async function call(path, params) {
-    const u = new URL(API + path);
-    for (const [k, v] of Object.entries({ ...params, key })) u.searchParams.set(k, v);
-    const res = await fetch(u);
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(body?.error?.errors?.[0]?.reason || body?.error?.message || res.status);
-    return body;
-  }
   async function refill() {
-    if (fetching || failed || !key || queue.length >= 8) return;
+    if (fetching || queue.length >= 8 || Date.now() < backoff) return;
+    if (location.protocol === "file:") {
+      failed = true;
+      status("python3 diptych/server.py 로 띄운 뒤 http://localhost:8000/diptych/ 로 여세요.", true);
+      return;
+    }
     fetching = true;
-    const q = randomQuery();
     try {
-      status(`“${q}” 검색 중…`);
-      const found = await call("search", {
-        part: "id", type: "video", videoDuration: "short", videoEmbeddable: "true",
-        maxResults: "50", q: `${q} #shorts`, safeSearch: "moderate",
-        order: ["relevance", "date", "viewCount", "rating"][Math.floor(Math.random() * 4)],
-      });
-      quota += 100;
-      const ids = (found.items || []).map(i => i.id?.videoId).filter(id => id && !seen.has(id));
-      if (ids.length) {
-        const info = await call("videos", { part: "contentDetails,status", id: ids.join(",") });
-        quota += 1;
-        const ok = (info.items || []).filter(v =>
-          v.status?.embeddable && seconds(v.contentDetails?.duration) <= MAX_SECONDS);
-        for (const v of ok.sort(() => Math.random() - .5)) {
-          seen.add(v.id);
-          queue.push({ id: v.id, q });
-        }
+      const res = await fetch("/api/shorts", { cache: "no-store" });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
+      for (const it of body.items || []) {
+        if (typeof it.id === "string" && /^[\w-]{11}$/.test(it.id)) queue.push(it);
       }
-      status(`대기 ${queue.length}편 · 이번 세션 API 사용량 약 ${quota} / 하루 10,000`);
+      failed = false;
+      fillPlaceholders();
+      status(`검색어 “${body.query}” · 지금까지 ${served}편 · 대기 ${queue.length}편`);
+      if (!body.items?.length) backoff = Date.now() + 3000;
     } catch (e) {
-      const reason = String(e.message);
-      const msg = {
-        quotaExceeded: "오늘 API 할당량을 다 썼습니다. 내일(태평양 시간 자정) 다시 채워집니다.",
-        keyInvalid: "API 키가 올바르지 않습니다.",
-        accessNotConfigured: "이 키의 프로젝트에서 YouTube Data API v3를 켜야 합니다.",
-        forbidden: "이 키로는 요청이 거부됐습니다. 키의 사용 제한(리퍼러)을 확인하세요.",
-      }[reason] || `API 오류: ${reason}`;
-      status(msg, true);
-      if (["quotaExceeded", "keyInvalid", "accessNotConfigured", "forbidden"].includes(reason)) failed = true;
+      failed = true;
+      backoff = Date.now() + 15000;       // retry later; YouTube may be throttling
+      status(`쇼츠를 못 가져왔습니다 (${e.message}). 15초 뒤 다시 시도합니다.`, true);
     } finally {
       fetching = false;
     }
   }
 
-  $("bar").addEventListener("submit", e => {
-    e.preventDefault();
-    key = $("key").value.trim();
-    store.set("yt-key", key);
-    failed = false;
-    if (key) refill(); else status("API 키를 넣으면 영상이 내려옵니다.");
-  });
-
   /* ---------- lanes: cards slide down forever ---------- */
   const lanes = [$("lane0"), $("lane1")].map((el, i) => ({ el, cards: [], rate: i ? 1.18 : 1 }));
+  function fill(card) {
+    const v = card.querySelector(".v"), q = card.querySelector(".q");
+    v.replaceChildren();
+    const item = queue.shift();
+    if (item) {
+      served++;
+      const f = document.createElement("iframe");
+      f.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(item.id)}` +
+        `?autoplay=1&mute=1&loop=1&playlist=${encodeURIComponent(item.id)}` +
+        "&controls=0&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3";
+      f.allow = "autoplay; encrypted-media; picture-in-picture";
+      f.title = "YouTube Shorts";
+      v.append(f);
+      q.textContent = `검색어 “${item.q}”`;
+      card.dataset.empty = "";
+    } else {
+      const ph = document.createElement("div");
+      ph.className = "ph";
+      ph.textContent = failed ? "쇼츠를 불러오지 못했습니다" : "쇼츠를 불러오는 중";
+      v.append(ph);
+      q.textContent = " ";
+      card.dataset.empty = "1";
+    }
+    refill();
+  }
   function makeCard() {
     const card = document.createElement("div");
     card.className = "card";
@@ -189,27 +172,15 @@ body{background:var(--wall);color:var(--ink);font:14px/1.5 system-ui,-apple-syst
     v.className = "v";
     const q = document.createElement("div");
     q.className = "q";
-    const item = queue.shift();
-    if (item) {
-      const f = document.createElement("iframe");
-      f.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(item.id)}` +
-        `?autoplay=1&mute=1&loop=1&playlist=${encodeURIComponent(item.id)}` +
-        "&controls=0&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3";
-      f.allow = "autoplay; encrypted-media; picture-in-picture";
-      f.title = "YouTube Shorts";
-      f.loading = "lazy";
-      v.append(f);
-      q.textContent = `검색어 “${item.q}”`;
-    } else {
-      const ph = document.createElement("div");
-      ph.className = "ph";
-      ph.textContent = key ? (failed ? "영상을 더 불러올 수 없습니다" : "영상을 불러오는 중") : "API 키를 넣으면 이 자리에 쇼츠가 내려옵니다";
-      v.append(ph);
-      q.textContent = " ";
-    }
     card.append(v, q);
-    refill();
+    fill(card);
     return card;
+  }
+  // when a batch arrives, swap placeholders still on screen for videos
+  function fillPlaceholders() {
+    for (const lane of lanes)
+      for (const c of [...lane.cards].reverse())
+        if (c.el.dataset.empty && queue.length) fill(c.el);
   }
   function cardHeight(lane) {
     return lane.el.clientWidth * 16 / 9 + lane.el.clientHeight * 0.03;
@@ -246,8 +217,7 @@ body{background:var(--wall);color:var(--ink);font:14px/1.5 system-ui,-apple-syst
     for (const lane of lanes) step(lane, v * lane.rate * scale * dt);
     requestAnimationFrame(frame);
   }
-  if (!key) status("API 키를 넣으면 영상이 내려옵니다.");
-  else refill();
+  refill();
   requestAnimationFrame(frame);
 }
 </script>
