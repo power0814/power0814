@@ -18,7 +18,7 @@
 // part = "floor"       받침판 + 맨 아래 층                         "floor_water"     그 물받이·마개·밸브
 //        "floor_mid"   가운데 층 하나, 팔 축 z = 0                 "floor_mid_water" 그 물받이·마개
 //        "tower"       받침판 + 맨 아래 층 + 둘째 층, 물 부품까지 (틈 검사용)
-//        "arm" "core" "core_base" "plate" "core_joint" "tray" "gate" "basket" "tank" "valve_body" "valve_plug"   출력 방향
+//        "arm" "core" "core_base" "plate" "core_joint" "tray" "tray_tilted" "gate" "basket" "tank" "valve_body" "valve_plug"   출력 방향
 // openscad -o stl/cross_arm.stl -D 'part="arm"' cross_floor.scad
 
 part = "floor";
@@ -311,7 +311,8 @@ module plate() {
 //   홈통 물이 머리 가운데(들어오는 칸)로 떨어져 옆 물길로 바깥 끝까지 가고, 뿌리 칸을 거슬러 와
 //   머리 앞 넘침 둑(lv_main)을 넘어 +y 쪽 골로, 다시 주둥이로 나간다.
 // 마개(gate)를 옆 물길에 끼우면 들어오는 칸이 머리 칸막이(lv_by)를 넘쳐 바로 골로 가므로, 이 팔은 윗물을 받지 않는다.
-// 출력: −y 아래 45° 벽을 판에 대고 눕힌다 (part = "tray"). 모든 면이 45° 안쪽이라 서포트가 없다.
+// 출력: 바로 세운다(바닥이 판에, part = "tray"). 몸통은 45° 와 세로벽뿐이라 서포트가 없고, 코어 쪽 머리 밑과 주둥이 밑만 판에서 올라오는 서포트가 필요하다.
+// (처음에는 −y 아래 45° 벽을 판에 대고 눕혔다(part = "tray_tilted"). 실물 크기에서는 높이 76 mm 의 얇은 기운 벽이 흔들리고 말려 노즐에 걸려 두 번 실패했다.)
 function prof(zb, top = tr_rim + 10) =
     let(zv = tr_zb + (tr_hw - tr_b), hb = tr_b + (zb - tr_zb))
     zb >= zv ? [[-tr_hw, zb], [tr_hw, zb], [tr_hw, top], [-tr_hw, top]]
@@ -521,7 +522,8 @@ else if (part == "core_joint") {  // 쌓기 이음 시험: 코어 아래 끝 어
     translate([-Rc - 8, 0, 0]) intersection() { translate([0, 0, -core_low()]) core(); cylinder(h = zb + 25 - core_low(), r = 2 * Rc); }
     translate([Rc + 8, 0, 0]) intersection() { translate([0, 0, -(Hf / 2 - 30)]) core(); cylinder(h = 31, r = 2 * Rc); }
 }
-else if (part == "tray") translate([0, 0, (tr_b - tr_zb) / sqrt(2)]) rotate([45, 0, 0]) tray_full();
+else if (part == "tray") translate([0, 0, -tr_zb]) tray_full();   // 바로 세워(바닥이 판에). 머리 밑과 주둥이 밑만 서포트 (판에서만, 나무형)
+else if (part == "tray_tilted") translate([0, 0, (tr_b - tr_zb) / sqrt(2)]) rotate([45, 0, 0]) tray_full();   // 예전 방향 (45° 눕힘): 실물 크기에서 높고 얇은 기운 벽이 흔들려 두 번 실패
 else if (part == "gate") translate([0, 0, 1]) rotate([0, -90, 0]) translate([-gate_x, 0, 0]) gate();
 else if (part == "tank") translate([-tk_x[0], 0, -tr_zb]) tank();
 else if (part == "basket") translate([-bk_x[0], 0, sqrt(R * R - pow(win_w / 2, 2)) + max(2, 3 * k)]) rotate([180, 0, 0]) basket();
