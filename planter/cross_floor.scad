@@ -48,8 +48,11 @@ hook_w = 50 * k;     // 갈고리와 발꿈치 너비 (코어 쪽 끝에서 잰 
 heel_z = [-68, -54] * k;  // 받침 링과 발꿈치가 맞닿는 높이 범위 (낮을수록 좋다. 팔 아래 벽 안쪽이 −68.4)
 heel_l = 8 * k;      // 발꿈치가 팔 끝에서 바깥으로 차지하는 길이
 // 심는 창 (팔 위쪽)
-win    = [140, 290] * k;  // 창이 놓이는 x 범위 (코어 축 기준)
+win_x  = [110, 300] * k;  // 창 둘이 놓이는 x 범위 (코어 축 기준)
+win_band = 20 * k;        // 두 창 사이 띠 (처음 Rhino 구상처럼 팔마다 창 둘, 사이에 띠)
 win_w  = 64 * k;
+win_L  = (win_x[1] - win_x[0] - win_band) / 2;   // 창 하나 길이 (코어 쪽 45° 뾰족한 끝 포함)
+wins   = [[win_x[0], win_x[0] + win_L], [win_x[1] - win_L, win_x[1]]];
 // 쌓기
 twist  = 0;          // 층마다 돌리는 각도. 0 이면 팔이 위아래로 한 줄로 선다 (45 면 엇갈림)
 spig   = 40 * k;    // 꽂이 길이. 지름의 약 절반: 한쪽 무게를 받아도 위 마디가 테두리를 축으로 들리지 않게 (18 → 40)
@@ -81,12 +84,12 @@ tr_head = ceil(max(tr_x0 + 10, Rc + cl_out + gapc + heel_l + (heel_z[1] - tr_zb)
 tr_x   = [tr_x0, 316 * k];
 chute_x = round(tr_x0 + 0.55 * (tr_head - tr_x0));   // 홈통 끝 (코어 축에서). 물이 여기서 물받이 머리의 가운데 물길로 떨어진다
 div_end = 286 * k;   // 칸막이 끝. 이 너머 바깥 끝에서 옆 물길이 뿌리 칸으로 열린다
-gate_x = 246 * k;    // 마개 자리 (창 아래, 손이 닿는다)
+gate_x = wins[0][0] + win_w / 2 - max(4, 6 * k);   // 마개 자리: 코어 쪽 창의 뾰족한 끝 아래 (바구니와 겹치지 않고 손이 닿는다)
 sp_y   = [max(ch_hw + tw + 0.5, 10.5 * k), max(ch_hw + tw + 8, 30 * k)];   // 넘친 물 주둥이 (+y 쪽 하나)
 ch_y   = -(tr_b + tw - tw * sqrt(2));   // 옆 물길 바깥 끝 (물받이 안 바닥의 −y 모서리)
 dv_y   = ch_y + ch_f;    // 옆 물길과 뿌리 칸 사이 칸막이의 물길 쪽 면
 // 심는 바구니 (창으로 넣어 물까지 내린다)
-bk_x   = [178, 236] * k;
+function bk_x(i) = [wins[i][0] + win_w / 2 + 1, wins[i][1] - 1];   // 창마다 바구니: 창의 곧은 부분 안 (걸쇠가 창 긴 변에 걸친다)
 bk_y   = [max(-8 * k, dv_y + tw + 1.5), min(28 * k, 32 * k - 2)];
 bk_w   = max(1.2, 1.6 * k);
 sp_r   = Rc + 1.5;   // 주둥이 끝 (코어 축에서). 받침 링 홈통 위
@@ -118,12 +121,11 @@ module sector() {            // 이 팔의 몫: x ≥ |y| + 틈 (대각선 면 �
 module core_clear(extra = 0) {
     cylinder(h = 4 * R, r = Rc + cl_out + gapc + extra, center = true);
 }
-module window_cut() {        // 위쪽 벽의 심는 창. 코어 쪽 끝은 45° (출력할 때 위로 뾰족)
-    a = win[0];
-    b = win[1];
+module window_cut() {        // 위쪽 벽의 심는 창 둘. 코어 쪽 끝은 45° (출력할 때 위로 뾰족). 두 창 사이는 띠
     hw = win_w / 2;
-    translate([0, 0, R / 4]) linear_extrude(height = R)   // 위쪽 벽을 세로로 뚫는다 (둥근 벽이라 얇게 자르면 창이 좁아진다)
-        polygon([[a + hw, -hw], [b, -hw], [b, hw], [a + hw, hw], [a, 0]]);
+    for (w = wins) let(a = w[0], b = w[1])
+        translate([0, 0, R / 4]) linear_extrude(height = R)   // 위쪽 벽을 세로로 뚫는다 (둥근 벽이라 얇게 자르면 창이 좁아진다)
+            polygon([[a + hw, -hw], [b, -hw], [b, hw], [a + hw, hw], [a, 0]]);
 }
 module arm() {
     difference() {
@@ -384,7 +386,8 @@ module gate() {
 
 // 심는 바구니: 창 긴 변 두 곳에 걸치는 걸쇠 + 뿌리 칸 물속까지 내려가는 몸통.
 // 배지(하이드로볼 등)를 채운다. 아래쪽 벽의 틈으로 물과 뿌리가 드나든다. 뒤집어 뽑는다 (걸쇠가 판에).
-module basket() {
+module basket(i = 0) {
+    bk_x = bk_x(i);
     ze = sqrt(R * R - pow(win_w / 2, 2));     // 창 긴 변에서 팔 바깥면 높이
     zt = ze + max(2, 3 * k);                  // 걸쇠 윗면
     zb = lv_main - max(4, 6 * k);             // 바닥 꼭짓점: 물속
@@ -498,7 +501,7 @@ module floor_set(base = false) {
     for (a = [0, 90, 180, 270]) rotate(a) arm();
 }
 module water_set(base = false) {
-    for (a = [0, 90, 180, 270]) rotate(a) { tray_full(); basket(); gate(); }
+    for (a = [0, 90, 180, 270]) rotate(a) { tray_full(); basket(0); basket(1); gate(); }
     if (base) rotate(45) translate([0, 0, sump_z]) { valve_body(); translate([vx, 0, 0]) valve_plug(); }
 }
 function base_lift() = pl_t - core_bot();   // 맨 아래 층 팔 축 높이 (탁자에서)
@@ -526,7 +529,7 @@ else if (part == "tray") translate([0, 0, -tr_zb]) tray_full();   // 바로 세�
 else if (part == "tray_tilted") translate([0, 0, (tr_b - tr_zb) / sqrt(2)]) rotate([45, 0, 0]) tray_full();   // 예전 방향 (45° 눕힘): 실물 크기에서 높고 얇은 기운 벽이 흔들려 두 번 실패
 else if (part == "gate") translate([0, 0, 1]) rotate([0, -90, 0]) translate([-gate_x, 0, 0]) gate();
 else if (part == "tank") translate([-tk_x[0], 0, -tr_zb]) tank();
-else if (part == "basket") translate([-bk_x[0], 0, sqrt(R * R - pow(win_w / 2, 2)) + max(2, 3 * k)]) rotate([180, 0, 0]) basket();
+else if (part == "basket") translate([-bk_x(0)[0], 0, sqrt(R * R - pow(win_w / 2, 2)) + max(2, 3 * k)]) rotate([180, 0, 0]) basket(0);   // 두 창의 바구니는 같은 모양
 else if (part == "valve_body") translate([0, 0, dk_w]) valve_body();
 else if (part == "valve_plug") translate([0, 0, 16 + 6]) rotate([180, 0, 0]) valve_plug();
 
