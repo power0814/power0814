@@ -89,8 +89,7 @@ sp_y   = [max(ch_hw + tw + 0.5, 10.5 * k), max(ch_hw + tw + 8, 30 * k)];   // �
 ch_y   = -(tr_b + tw - tw * sqrt(2));   // 옆 물길 바깥 끝 (물받이 안 바닥의 −y 모서리)
 dv_y   = ch_y + ch_f;    // 옆 물길과 뿌리 칸 사이 칸막이의 물길 쪽 면
 // 심는 바구니 (창으로 넣어 물까지 내린다)
-function bk_x(i) = [wins[i][0] + win_w / 2 + 1, wins[i][1] - 1];   // 창마다 바구니: 창의 곧은 부분 안 (걸쇠가 창 긴 변에 걸친다)
-bk_y   = [max(-8 * k, dv_y + tw + 1.5), min(28 * k, 32 * k - 2)];
+bk_y   = [max(-6 * k, dv_y + max(tw + 1.5, 5)), min(28 * k, 32 * k - 2)];   // 바구니 y 범위 (옆 물길 쪽 −y 는 마개 손잡이 자리로 비운다)
 bk_w   = max(1.2, 1.6 * k);
 sp_r   = Rc + 1.5;   // 주둥이 끝 (코어 축에서). 받침 링 홈통 위
 sp_h   = max(5, 8 * k);      // 주둥이 옆벽 높이 (바닥 위)
@@ -384,31 +383,43 @@ module gate() {
     }
 }
 
-// 심는 바구니: 창 긴 변 두 곳에 걸치는 걸쇠 + 뿌리 칸 물속까지 내려가는 몸통.
-// 배지(하이드로볼 등)를 채운다. 아래쪽 벽의 틈으로 물과 뿌리가 드나든다. 뒤집어 뽑는다 (걸쇠가 판에).
+// 심는 바구니: 위에서 보면 창과 같은 집 모양(코어 쪽 끝이 45° 로 뾰족한 오각형)이라 창을 거의 다 채운다.
+// 단면은 아래가 45° V (물속까지 내려간다). 옆 물길 쪽(−y)은 비워 두어 마개에 손이 닿는다.
+// 걸쇠 둘이 창 긴 변에 걸친다: 창의 곧은 부분이 시작하는 곳과 바깥 끝. 속에 배지를 채우고, V 바닥의 틈으로 물과 뿌리가 드나든다.
+// 뒤집어 뽑는다 (걸쇠가 판에, V 가 지붕).
+module bk_plan(i, inset = 0) {
+    w = wins[i];
+    hw = win_w / 2;
+    intersection() {
+        offset(delta = -(1 + inset)) polygon([[w[0] + hw, -hw], [w[1], -hw], [w[1], hw], [w[0] + hw, hw], [w[0], 0]]);
+        translate([w[0] - 1, bk_y[0] + inset]) square([w[1] - w[0] + 2, bk_y[1] - bk_y[0] - 2 * inset]);
+    }
+}
 module basket(i = 0) {
-    bk_x = bk_x(i);
-    ze = sqrt(R * R - pow(win_w / 2, 2));     // 창 긴 변에서 팔 바깥면 높이
+    w = wins[i];
+    hw = win_w / 2;
+    ze = sqrt(R * R - pow(hw, 2));            // 창 긴 변에서 팔 바깥면 높이
     zt = ze + max(2, 3 * k);                  // 걸쇠 윗면
     zb = lv_main - max(4, 6 * k);             // 바닥 꼭짓점: 물속
     hy = (bk_y[1] - bk_y[0]) / 2;
     yc = (bk_y[0] + bk_y[1]) / 2;
+    xa = w[0] + 1 * sqrt(2) + yc;             // 바닥 꼭짓점 줄이 시작하는 곳 (뾰족한 쪽에서 평면이 yc 까지 넓어지는 곳)
+    x1 = w[1] - 1;
     lug = max(4, 6 * k);
     sl = max(1.6, 2 * k);                     // 틈 너비
     difference() {
         union() {
-            // 몸통: 바닥은 45° V (뒤집어 뽑을 때 지붕이 된다)
-            hull() {
-                xbox(bk_x, bk_y, [zb + hy, zt]);
-                xbox(bk_x, [yc - 0.5, yc + 0.5], [zb, zb + 1]);
+            hull() {                          // 몸통: 위는 집 모양 평면, 아래는 45° V
+                translate([0, 0, zb + hy]) linear_extrude(zt - zb - hy) bk_plan(i);
+                xbox([xa, x1], [yc - 0.5, yc + 0.5], [zb, zb + 1]);
             }
-            for (x = [bk_x[0], bk_x[1] - lug]) xbox([x, x + lug], [-win_w / 2 - 5 * k - 1, win_w / 2 + 5 * k + 1], [ze, zt]);
+            for (x = [w[0] + hw, x1 - lug]) xbox([x, x + lug], [-hw - 5 * k - 1, hw + 5 * k + 1], [ze, zt]);
         }
         hull() {                              // 속
-            xbox([bk_x[0] + bk_w, bk_x[1] - bk_w], [bk_y[0] + bk_w, bk_y[1] - bk_w], [zb + hy, zt + 1]);
-            xbox([bk_x[0] + bk_w, bk_x[1] - bk_w], [yc - 0.1, yc + 0.1], [zb + bk_w * sqrt(2), zb + bk_w * sqrt(2) + 0.2]);
+            translate([0, 0, zb + hy]) linear_extrude(zt - zb - hy + 1) bk_plan(i, bk_w);
+            xbox([xa + 2 * bk_w, x1 - bk_w], [yc - 0.1, yc + 0.1], [zb + bk_w * sqrt(2), zb + bk_w * sqrt(2) + 0.2]);
         }
-        for (x = [bk_x[0] + 5 * k + sl : 4 * sl : bk_x[1] - 5 * k - sl])   // 물·뿌리 틈: V 바닥을 가로질러 물높이 위까지
+        for (x = [w[0] + hw + 5 * k + sl : 4 * sl : x1 - 5 * k - sl])   // 물·뿌리 틈: V 바닥을 가로질러 물높이 위까지
             xbox([x - sl / 2, x + sl / 2], [bk_y[0] - 1, bk_y[1] + 1], [zb - 1, lv_main + 0.3 * (ze - lv_main)]);
     }
 }
@@ -529,7 +540,7 @@ else if (part == "tray") translate([0, 0, -tr_zb]) tray_full();   // 바로 세�
 else if (part == "tray_tilted") translate([0, 0, (tr_b - tr_zb) / sqrt(2)]) rotate([45, 0, 0]) tray_full();   // 예전 방향 (45° 눕힘): 실물 크기에서 높고 얇은 기운 벽이 흔들려 두 번 실패
 else if (part == "gate") translate([0, 0, 1]) rotate([0, -90, 0]) translate([-gate_x, 0, 0]) gate();
 else if (part == "tank") translate([-tk_x[0], 0, -tr_zb]) tank();
-else if (part == "basket") translate([-bk_x(0)[0], 0, sqrt(R * R - pow(win_w / 2, 2)) + max(2, 3 * k)]) rotate([180, 0, 0]) basket(0);   // 두 창의 바구니는 같은 모양
+else if (part == "basket") translate([-wins[0][0], 0, sqrt(R * R - pow(win_w / 2, 2)) + max(2, 3 * k)]) rotate([180, 0, 0]) basket(0);   // 두 창의 바구니는 같은 모양   // 두 창의 바구니는 같은 모양
 else if (part == "valve_body") translate([0, 0, dk_w]) valve_body();
 else if (part == "valve_plug") translate([0, 0, 16 + 6]) rotate([180, 0, 0]) valve_plug();
 
