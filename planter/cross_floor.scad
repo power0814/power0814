@@ -419,7 +419,9 @@ module basket(i = 0) {
     xa = w[0] + 1 * sqrt(2) + yc;             // 바닥 꼭짓점 줄이 시작하는 곳 (뾰족한 쪽에서 평면이 yc 까지 넓어지는 곳)
     x1 = w[1] - 1;
     lug = max(4, 6 * k);
-    sl = max(1.6, 2 * k);                     // 틈 너비
+    sl = max(1.6, 3 * k);                     // 틈 너비
+    sp = max(4, 7 * k);                       // 틈 간격 (사이 살 = sp − sl)
+    zs = lv_main + 0.5 * (ze - lv_main);      // 옆면 틈 위 끝 (물높이와 창 사이 가운데). 그 위 띠는 막혀 배지가 덜 흘러나온다
     difference() {
         union() {
             hull() {                          // 몸통: 위는 집 모양 평면, 아래는 45° V
@@ -432,8 +434,8 @@ module basket(i = 0) {
             translate([0, 0, zb + hy]) linear_extrude(zt - zb - hy + 1) bk_plan(i, bk_w);
             xbox([xa + 2 * bk_w, x1 - bk_w], [yc - 0.1, yc + 0.1], [zb + bk_w * sqrt(2), zb + bk_w * sqrt(2) + 0.2]);
         }
-        for (x = [w[0] + hw + 5 * k + sl : 4 * sl : x1 - 5 * k - sl])   // 물·뿌리 틈: V 바닥을 가로질러 물높이 위까지
-            xbox([x - sl / 2, x + sl / 2], [bk_y[0] - 1, bk_y[1] + 1], [zb - 1, lv_main + 0.3 * (ze - lv_main)]);
+        for (x = [w[0] + max(5, 8 * k) : sp : x1 - bk_w - 1 - sl / 2])   // 물·뿌리 틈: 바구니 길이 전체, V 바닥을 가로질러 옆면 위로
+            xbox([x - sl / 2, x + sl / 2], [bk_y[0] - 1, bk_y[1] + 1], [zb - 1, zs]);
     }
 }
 
