@@ -312,7 +312,8 @@ module plate() {
 //   홈통 물이 머리 가운데(들어오는 칸)로 떨어져 옆 물길로 바깥 끝까지 가고, 뿌리 칸을 거슬러 와
 //   머리 앞 넘침 둑(lv_main)을 넘어 +y 쪽 골로, 다시 주둥이로 나간다.
 // 마개(gate)를 옆 물길에 끼우면 들어오는 칸이 머리 칸막이(lv_by)를 넘쳐 바로 골로 가므로, 이 팔은 윗물을 받지 않는다.
-// 출력: 바로 세운다(바닥이 판에, part = "tray"). 몸통은 45° 와 세로벽뿐이라 서포트가 없고, 코어 쪽 머리 밑과 주둥이 밑만 판에서 올라오는 서포트가 필요하다.
+// 출력: 바로 세운다(바닥이 판에, part = "tray"). 몸통은 45° 와 세로벽, 머리 밑은 45° 쐐기라 서포트가 없다.
+//   주둥이(코어 쪽으로 약 14 mm 내민 물길)만 밑에 서포트가 필요하다. 주둥이 밑은 코어 받침 링과 팔 발꿈치가 차지해 45° 로 받칠 자리가 없다.
 // (처음에는 −y 아래 45° 벽을 판에 대고 눕혔다(part = "tray_tilted"). 실물 크기에서는 높이 76 mm 의 얇은 기운 벽이 흔들리고 말려 노즐에 걸려 두 번 실패했다.)
 function prof(zb, top = tr_rim + 10) =
     let(zv = tr_zb + (tr_hw - tr_b), hb = tr_b + (zb - tr_zb))
@@ -321,6 +322,18 @@ function prof(zb, top = tr_rim + 10) =
 module xprism(poly, x0, x1) { translate([x0, 0, 0]) rotate([90, 0, 90]) linear_extrude(x1 - x0) polygon(poly); }
 module xprism_off(poly, d, x0, x1) { translate([x0, 0, 0]) rotate([90, 0, 90]) linear_extrude(x1 - x0) offset(delta = d) polygon(poly); }
 module xbox(x, y, z) { translate([x[0], y[0], z[0]]) cube([x[1] - x[0], y[1] - y[0], z[1] - z[0]]); }
+// 머리 밑 쐐기: 몸통 바닥 끝(tr_head + tr_wm, tr_zb)에서 코어 쪽으로 45° 올라가 머리 바닥(tr_zh)에 닿는다.
+// 바로 세워 뽑을 때 머리 밑이 허공에 뜨지 않는다. 발꿈치 45° 면과 나란하고, 물받이가 코어 쪽으로 1.5 밀려도 약 1.3 mm 남는다.
+tr_wm = 0.5;
+module tray_head(zb_top) {       // 머리 바깥 모양 (위 끝 zb_top)
+    xprism(prof(tr_zh, zb_top), tr_x[0], tr_head + 0.01);
+    intersection() {
+        xprism(prof(tr_zb, zb_top), tr_x[0], tr_head + tr_wm);
+        translate([0, 200, 0]) rotate([90, 0, 0]) linear_extrude(400)
+            polygon([[tr_head + tr_wm, tr_zb], [tr_head + tr_wm, zb_top + 1], [tr_x[0], zb_top + 1],
+                     [tr_x[0], tr_zb + tr_head + tr_wm - tr_x[0]]]);
+    }
+}
 module tray() {
     fl_h = tr_zh + tw;                   // 머리 안 바닥
     yo = tr_hw + 2;
@@ -328,7 +341,7 @@ module tray() {
         union() {
             difference() {
                 union() {
-                    xprism(prof(tr_zh), tr_x[0], tr_head + 0.01);
+                    tray_head(tr_rim + 10);
                     xprism(prof(tr_zb), tr_head, tr_x[1]);
                 }
                 xprism_off(prof(tr_zh), -tw, tr_x[0] + tw, tr_head + tw + 0.01);   // 속: 머리, 몸통 (벽 tw)
@@ -346,7 +359,7 @@ module tray() {
             xbox([gate_x - 4, gate_x + 4], [-yo, ch_y], [tr_zb, lv_div]);
         }
         union() {                         // 바깥 모양 안으로 자르고, 위는 테두리까지
-            xprism(prof(tr_zh, tr_rim), tr_x[0], tr_head + 0.01);
+            tray_head(tr_rim);
             xprism(prof(tr_zb, tr_rim), tr_head, tr_x[1]);
         }
     }
@@ -536,7 +549,7 @@ else if (part == "core_joint") {  // 쌓기 이음 시험: 코어 아래 끝 어
     translate([-Rc - 8, 0, 0]) intersection() { translate([0, 0, -core_low()]) core(); cylinder(h = zb + 25 - core_low(), r = 2 * Rc); }
     translate([Rc + 8, 0, 0]) intersection() { translate([0, 0, -(Hf / 2 - 30)]) core(); cylinder(h = 31, r = 2 * Rc); }
 }
-else if (part == "tray") translate([0, 0, -tr_zb]) tray_full();   // 바로 세워(바닥이 판에). 머리 밑과 주둥이 밑만 서포트 (판에서만, 나무형)
+else if (part == "tray") translate([0, 0, -tr_zb]) tray_full();   // 바로 세워(바닥이 판에). 주둥이 밑만 서포트 (판에서만, 나무형)
 else if (part == "tray_tilted") translate([0, 0, (tr_b - tr_zb) / sqrt(2)]) rotate([45, 0, 0]) tray_full();   // 예전 방향 (45° 눕힘): 실물 크기에서 높고 얇은 기운 벽이 흔들려 두 번 실패
 else if (part == "gate") translate([0, 0, 1]) rotate([0, -90, 0]) translate([-gate_x, 0, 0]) gate();
 else if (part == "tank") translate([-tk_x[0], 0, -tr_zb]) tank();
