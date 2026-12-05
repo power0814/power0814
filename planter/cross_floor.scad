@@ -89,7 +89,11 @@ sp_y   = [max(ch_hw + tw + 0.5, 10.5 * k), max(ch_hw + tw + 8, 30 * k)];   // �
 ch_y   = -(tr_b + tw - tw * sqrt(2));   // 옆 물길 바깥 끝 (물받이 안 바닥의 −y 모서리)
 dv_y   = ch_y + ch_f;    // 옆 물길과 뿌리 칸 사이 칸막이의 물길 쪽 면
 // 심는 바구니 (창으로 넣어 물까지 내린다)
-bk_y   = [max(-6 * k, dv_y + max(tw + 1.5, 5)), min(28 * k, 32 * k - 2)];   // 바구니 y 범위 (옆 물길 쪽 −y 는 마개 손잡이 자리로 비운다)
+bk_zb  = lv_main - max(4, 6 * k);   // 바구니 바닥 꼭짓점: 물속
+// 바구니는 창 전체를 채운다. 바닥은 비대칭 V: 꼭짓점 줄(y = bk_yr)에서 양쪽 45°.
+// 옆 물길 쪽(−y) 면은 칸막이 꼭대기보다 2 mm 위로 지나가 물길을 막지 않는다.
+bk_yr  = max(11 * k, (lv_div + 2) - bk_zb + (dv_y + tw + 1.5));
+function bk_face(y) = bk_zb + abs(y - bk_yr);   // 바구니 바깥 바닥 높이
 bk_w   = max(1.2, 1.6 * k);
 sp_r   = Rc + 1.5;   // 주둥이 끝 (코어 축에서). 받침 링 홈통 위
 sp_h   = max(5, 8 * k);      // 주둥이 옆벽 높이 (바닥 위)
@@ -386,18 +390,20 @@ module gate() {
     yc = (ch_y + dv_y) / 2;
     hy = (dv_y - ch_y) / 2 + 2 - c;
     z0 = tr_zb + tw + c;
+    gs = max(2, 3 * k);                       // 손잡이가 칸막이 쪽으로 나오는 만큼
+    zg = bk_face(yc + gs) - max(1.5, 2 * k);  // 손잡이 위 끝: 바구니를 넣어도 닿지 않게
+    gr = max(2, 3 * k);
     translate([gate_x - t / 2, yc, 0]) rotate([90, 0, 90]) linear_extrude(t) difference() {
         union() {
             translate([-hy, z0]) square([2 * hy, lv_div - z0]);
-            translate([-max(2, 3 * k), z0]) square([2 * max(2, 3 * k), 40 * k - z0]);
-            translate([-8 * k, 28 * k]) square([16 * k, 14 * k]);
+            translate([-hy, z0]) square([hy + gs, zg - z0]);     // 손잡이: 바구니 바닥(−y 면) 밑에서 끝난다
         }
-        translate([0, 35 * k]) circle(r = 4 * k, $fn = 32);
+        translate([-hy / 2 + gs / 2, zg - gr - max(1.5, 2 * k)]) circle(r = gr, $fn = 32);   // 당기는 구멍 (손가락 끝이나 젓가락)
     }
 }
 
 // 심는 바구니: 위에서 보면 창과 같은 집 모양(코어 쪽 끝이 45° 로 뾰족한 오각형)이라 창을 거의 다 채운다.
-// 단면은 아래가 45° V (물속까지 내려간다). 옆 물길 쪽(−y)은 비워 두어 마개에 손이 닿는다.
+// 단면은 아래가 비대칭 45° V: 뿌리 칸 쪽은 물속까지, 옆 물길 쪽은 칸막이 위로 지나간다. 마개는 바구니를 들어내고 만진다.
 // 걸쇠 둘이 창 긴 변에 걸친다: 창의 곧은 부분이 시작하는 곳과 바깥 끝. 속에 배지를 채우고, V 바닥의 틈으로 물과 뿌리가 드나든다.
 // 뒤집어 뽑는다 (걸쇠가 판에, V 가 지붕).
 module bk_plan(i, inset = 0) {
@@ -405,7 +411,7 @@ module bk_plan(i, inset = 0) {
     hw = win_w / 2;
     intersection() {
         offset(delta = -(1 + inset)) polygon([[w[0] + hw, -hw], [w[1], -hw], [w[1], hw], [w[0] + hw, hw], [w[0], 0]]);
-        translate([w[0] - 1, bk_y[0] + inset]) square([w[1] - w[0] + 2, bk_y[1] - bk_y[0] - 2 * inset]);
+        translate([w[0] - 1, -hw]) square([w[1] - w[0] + 2, 2 * hw]);
     }
 }
 module basket(i = 0) {
@@ -413,29 +419,31 @@ module basket(i = 0) {
     hw = win_w / 2;
     ze = sqrt(R * R - pow(hw, 2));            // 창 긴 변에서 팔 바깥면 높이
     zt = ze + max(2, 3 * k);                  // 걸쇠 윗면
-    zb = lv_main - max(4, 6 * k);             // 바닥 꼭짓점: 물속
-    hy = (bk_y[1] - bk_y[0]) / 2;
-    yc = (bk_y[0] + bk_y[1]) / 2;
-    xa = w[0] + 1 * sqrt(2) + yc;             // 바닥 꼭짓점 줄이 시작하는 곳 (뾰족한 쪽에서 평면이 yc 까지 넓어지는 곳)
+    zb = bk_zb;
     x1 = w[1] - 1;
     lug = max(4, 6 * k);
     sl = max(1.6, 3 * k);                     // 틈 너비
     sp = max(4, 7 * k);                       // 틈 간격 (사이 살 = sp − sl)
     zs = lv_main + 0.5 * (ze - lv_main);      // 옆면 틈 위 끝 (물높이와 창 사이 가운데). 그 위 띠는 막혀 배지가 덜 흘러나온다
+    Y = 2 * hw;
+    module vee(dz, top) {                     // 비대칭 V 바닥 위쪽 공간 (x 방향으로 길게)
+        translate([w[0] - 2, 0, 0]) rotate([90, 0, 90]) linear_extrude(w[1] - w[0] + 4)
+            polygon([[bk_yr, zb + dz], [bk_yr + Y, zb + dz + Y], [bk_yr + Y, top], [bk_yr - Y, top], [bk_yr - Y, zb + dz + Y]]);
+    }
     difference() {
         union() {
-            hull() {                          // 몸통: 위는 집 모양 평면, 아래는 45° V
-                translate([0, 0, zb + hy]) linear_extrude(zt - zb - hy) bk_plan(i);
-                xbox([xa, x1], [yc - 0.5, yc + 0.5], [zb, zb + 1]);
+            intersection() {                  // 몸통: 위는 집 모양 평면, 아래는 비대칭 45° V
+                translate([0, 0, zb - 1]) linear_extrude(zt - zb + 1) bk_plan(i);
+                vee(0, zt);
             }
             for (x = [w[0] + hw, x1 - lug]) xbox([x, x + lug], [-hw - 5 * k - 1, hw + 5 * k + 1], [ze, zt]);
         }
-        hull() {                              // 속
-            translate([0, 0, zb + hy]) linear_extrude(zt - zb - hy + 1) bk_plan(i, bk_w);
-            xbox([xa + 2 * bk_w, x1 - bk_w], [yc - 0.1, yc + 0.1], [zb + bk_w * sqrt(2), zb + bk_w * sqrt(2) + 0.2]);
+        intersection() {                     // 속
+            translate([0, 0, zb - 1]) linear_extrude(zt - zb + 2) bk_plan(i, bk_w);
+            vee(bk_w * sqrt(2), zt + 1);
         }
         for (x = [w[0] + max(5, 8 * k) : sp : x1 - bk_w - 1 - sl / 2])   // 물·뿌리 틈: 바구니 길이 전체, V 바닥을 가로질러 옆면 위로
-            xbox([x - sl / 2, x + sl / 2], [bk_y[0] - 1, bk_y[1] + 1], [zb - 1, zs]);
+            xbox([x - sl / 2, x + sl / 2], [-hw - 1, hw + 1], [zb - 1, zs]);
     }
 }
 
