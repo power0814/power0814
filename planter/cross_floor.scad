@@ -61,8 +61,12 @@ ch     = 1.5 * k;    // 코어 위 끝 속 모따기. 위 마디 어깨(45°)가
 // 물길
 out_w  = max(8, 13 * k);     // 팔로 나가는 구멍과 홈통 물길 너비
 out_h  = max(6, 8 * k);
-roof_z = min(30 * k, cl_z - cl_out - cl_h - out_h - 1.3);   // 받이 지붕이 코어 벽 안쪽과 만나는 높이 = 구멍 바닥. 구멍이 걸이 턱 링 아래에 오게
+roof_z = min(30 * k, cl_z - cl_out - cl_h - out_h - 1.3);   // 팔로 나가는 구멍 바닥 (받이 지붕 도랑의 넘치는 턱). 구멍이 걸이 턱 링 아래에 오게
 roof_t = max(1.2, 2.0 * k);
+// 받이 지붕은 구멍 바닥(roof_z)보다 moat 만큼 낮게 벽에 닿는다. 원뿔 밑동과 벽 사이 고리 도랑에 물이 먼저 모이고,
+// 도랑이 차야 네 구멍으로 같은 높이에서 넘어간다 (붓는 자리, 윗층 물이 떨어지는 자리에 덜 휘둘린다. 대신 탑이 수평이어야 한다).
+moat   = max(5, 8 * k);
+weep_d = 1.5;        // 도랑 물빠짐 구멍 (팔 사이 45°). 부을 때는 도랑이 차고, 다 붓고 나면 고인 물이 아래층으로 빠진다
 gut_a  = 20;         // 받침 링 홈통 구멍: 팔 축에서 ± 이 각도
 gut_w  = max(6, 12 * k);
 gut_h  = max(4, 5 * k);
@@ -273,7 +277,10 @@ module core(z0 = -Hf / 2, base = false) {
         }
         if (base) rotate(45) translate([0, 0, sump_z]) duct_prism(dk_w + 0.2, Ri - 1, Rc + 7);   // 배수 관 구멍
     }
-    roof_cone(roof_z);                    // 받이 지붕
+    difference() {                        // 받이 지붕 (도랑 바닥 = roof_z − moat) + 물빠짐 구멍
+        roof_cone(roof_z - moat);
+        rotate(45) translate([Rc - wc - weep_d / 2 - 0.25, 0, roof_z - moat - 6]) cylinder(h = 10, d = weep_d, $fn = 16);
+    }
     if (base) difference() {              // 집수 바닥 (맨 아래 코어, 팔 아래)
         roof_cone(sump_z);
         // 집수 바닥은 관 물길(바닥 = sump_z)만큼만 판다. 밸브 관이 끼는 넓은 구멍(바닥 sump_z − 2)은
