@@ -54,6 +54,13 @@ cell_s = 34 * k;     // 칸 크기
 cell_p = 44 * k;     // 칸 간격 (사이 살 10)
 cell_n = 5;
 function cell_x(i) = 120 * k + i * cell_p;   // 칸 가운데 (코어 축 기준)
+// 칸 아래 받침틀: 팔 위 벽 안쪽에 붙은 스퀘어클 틀. 칸 바로 밑이 45° 로 좁아져(cell_s → cell_s − 2 lg) 컵의 턱을 받는다.
+// 컵은 위 벽 안쪽 면 아래에 숨어 걸리므로 밖에서는 칸 테두리와 그 속의 컵 입구만 보인다 (테 없음).
+lg     = max(1.5, 2.5 * k);                         // 받침 턱 너비 (45° 라 깊이도 같다)
+cell_zi = sqrt(pow(D / 2 - w, 2) - pow(cell_s / 2, 2)); // 칸 긴 변에서 위 벽 안쪽 면 높이
+cup_top = cell_zi - 0.8;                            // 컵 윗면 = 받침 턱 시작 (위 벽 안쪽 면보다 조금 아래)
+cf_b   = cup_top - lg - max(1.2, 1.6 * k);         // 받침틀 아랫면
+module sq_frustum(s0, z0, s1, z1) { hull() { translate([0, 0, z0]) linear_extrude(0.01) squircle(s0); translate([0, 0, z1 - 0.01]) linear_extrude(0.01) squircle(s1); } }
 module squircle(s, n = 4) {
     polygon([for (t = [0 : 3 : 359]) let(c = cos(t), d = sin(t))
         [s / 2 * sign(c) * pow(abs(c), 2 / n), s / 2 * sign(d) * pow(abs(d), 2 / n)]]);
@@ -133,9 +140,17 @@ module sector() {            // 이 팔의 몫: x ≥ |y| + 틈 (대각선 면 �
 module core_clear(extra = 0) {
     cylinder(h = 4 * R, r = Rc + cl_out + gapc + extra, center = true);
 }
-module window_cut() {        // 위쪽 벽의 심는 칸 (스퀘어클, 한 줄)
-    for (i = [0 : cell_n - 1])
-        translate([cell_x(i), 0, R / 4]) linear_extrude(height = R) squircle(cell_s);   // 위쪽 벽을 세로로 뚫는다
+module cell_frame() {         // 칸마다 받침틀 (옆면 45°: 팔을 세워 뽑을 때 서포트 없음)
+    fw = cell_s + 2 * max(5, 9 * k);         // 위 벽 안쪽 면 높이에서의 틀 크기
+    for (i = [0 : cell_n - 1]) translate([cell_x(i), 0, 0])
+        sq_frustum(fw - 2 * (R - w - cf_b), cf_b, fw + 2 * w, R);
+}
+module window_cut() {        // 위쪽 벽의 심는 칸 (스퀘어클, 한 줄) + 받침틀의 45° 턱과 아래 구멍
+    for (i = [0 : cell_n - 1]) translate([cell_x(i), 0, 0]) {
+        translate([0, 0, cup_top]) linear_extrude(height = R) squircle(cell_s);
+        sq_frustum(cell_s - 2 * lg, cup_top - lg, cell_s, cup_top + 0.01);
+        translate([0, 0, R / 4]) linear_extrude(height = cup_top - R / 4) squircle(cell_s - 2 * lg);
+    }
 }
 module arm() {
     difference() {
@@ -145,6 +160,7 @@ module arm() {
                     arm_solid(R);
                     translate([-1, 0, 0]) rotate([0, 90, 0]) cylinder(h = reach - cap + 1, r = R - w);
                 }
+                intersection() { cell_frame(); arm_solid(R); }
                 // 대각선 면 판 두 장: x = |y| 면에서 안쪽으로 mt 두께
                 for (s = [-1, 1]) intersection() {
                     arm_solid(R);
@@ -412,21 +428,20 @@ module gate() {
     }
 }
 
-// 심는 컵: 칸마다 하나. 위는 칸보다 넓은 스퀘어클 테(팔 바깥면에 얹힌다, 윗면 평평), 몸통은 칸보다 0.5 mm 작은 스퀘어클.
-// 바닥은 비대칭 45° V (bk_face): 꼭짓점 줄(y = bk_yr)은 뿌리 칸 물속, 옆 물길 쪽 면은 칸막이 위로 지나가 물길을 막지 않는다.
-// V 바닥을 가로지르는 틈으로 물과 뿌리가 드나든다. 뒤집어 뽑는다 (테 윗면이 판에, V 가 지붕).
-cup_c  = 0.5;                    // 칸과 몸통 사이 틈 (한쪽)
-cup_bz = max(2, 3 * k);          // 테가 칸 밖으로 나온 너비
-cup_top = R + max(1, 1.2 * k);   // 테 윗면 (팔 꼭대기보다 조금 위)
+// 심는 컵: 칸마다 하나. 위 끝의 45° 턱이 팔 속 받침틀에 얹혀, 컵 윗면이 위 벽 안쪽 면 아래에 숨는다 (밖으로 나온 테 없음).
+// 몸통은 받침틀 구멍(cell_s − 2 lg)보다 0.5 mm 작다. 바닥은 비대칭 45° V (bk_face): 꼭짓점 줄(y = bk_yr)은 뿌리 칸 물속,
+// 옆 물길 쪽 면은 칸막이 위로 지나가 물길을 막지 않는다. V 바닥을 가로지르는 틈으로 물과 뿌리가 드나든다.
+// 뒤집어 뽑는다 (윗면이 판에, V 가 지붕). 빼기: 칸에 손가락을 넣어 컵 입구 안쪽을 잡고 들어 올린다.
+cup_c  = 0.5;                    // 받침틀과 컵 사이 틈 (한쪽)
 module cup(i = 0) {
     cx = cell_x(i);
-    cs = cell_s - 2 * cup_c;
+    cs = cell_s - 2 * lg - 2 * cup_c;         // 몸통
     zb = bk_zb;
-    ze = sqrt(R * R - pow(cell_s / 2, 2));   // 칸 긴 변에서 팔 바깥면 높이
-    sl = max(1.6, 3 * k);                     // 틈 너비
-    sp = max(4, 7 * k);                       // 틈 간격
-    zs = lv_main + 0.5 * (ze - lv_main);      // 옆면 틈 위 끝
-    module vee(dz, top) {                     // V 바닥 위쪽 공간: 꼭짓점 줄에서 양쪽 45° 로 top 까지
+    ze = sqrt(R * R - pow(cell_s / 2, 2));
+    sl = max(1.6, 3 * k);
+    sp = max(4, 7 * k);
+    zs = lv_main + 0.5 * (ze - lv_main);
+    module vee(dz, top) {
         H = top - zb - dz;
         translate([cx - cell_s, 0, 0]) rotate([90, 0, 90]) linear_extrude(2 * cell_s)
             polygon([[bk_yr, zb + dz], [bk_yr + H, top], [bk_yr - H, top]]);
@@ -437,16 +452,13 @@ module cup(i = 0) {
                 translate([cx, 0, zb - 1]) linear_extrude(cup_top - zb + 1) squircle(cs);
                 vee(0, cup_top);
             }
-            difference() {                    // 테: 아랫면은 팔 바깥면을 따라 깎는다
-                translate([cx, 0, R - 15]) linear_extrude(cup_top - (R - 15)) squircle(cell_s + 2 * cup_bz);
-                rotate([0, 90, 0]) cylinder(h = 4 * reach, r = R + 0.2, center = true);
-            }
+            translate([cx, 0, 0]) sq_frustum(cs, cup_top - lg, cs + 2 * lg, cup_top);   // 턱 (45°)
         }
         intersection() {                      // 속
             translate([cx, 0, zb - 1]) linear_extrude(cup_top - zb + 2) squircle(cs - 2 * bk_w);
             vee(bk_w * sqrt(2), cup_top + 1);
         }
-        for (j = [-1.5 : 1 : 1.5])            // 물·뿌리 틈: V 바닥을 가로질러 옆면 위로
+        for (j = [-1.5 : 1 : 1.5])
             translate([cx + j * sp, 0, 0]) xbox([-sl / 2, sl / 2], [-cs / 2 - 1, cs / 2 + 1], [zb - 1, zs]);
     }
 }
