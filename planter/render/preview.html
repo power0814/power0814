@@ -23,13 +23,15 @@ const scene = new THREE.Scene(); scene.background = new THREE.Color(0xF3F0EA);
 scene.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture;
 // ?op=0.5 : 팔을 더 비치게 (속 물받이를 보이려 할 때)
 const see = +(P.get('op') || 0.9) < 0.8;
+// ?color=748C45 : 반투명 몸체 색 (기본 라이트 블루), ?ocol=EDEBE6 : 불투명 부품 색
+const col = parseInt(P.get('color') || '61B0FF', 16), ocol = parseInt(P.get('ocol') || '3B4248', 16);
 const petg = see
-  ? new THREE.MeshStandardMaterial({ color: 0x61B0FF, roughness: 0.6, transparent: true, opacity: +P.get('op'),
+  ? new THREE.MeshStandardMaterial({ color: col, roughness: 0.6, transparent: true, opacity: +P.get('op'),
       side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 0.5 })
-  : new THREE.MeshPhysicalMaterial({ color: 0x61B0FF, roughness: 0.38, transmission: 0.3, thickness: 1.2,
+  : new THREE.MeshPhysicalMaterial({ color: col, roughness: 0.38, transmission: 0.3, thickness: 1.2,
       ior: 1.57, transparent: true, opacity: 0.9, side: THREE.DoubleSide, envMapIntensity: 0.9 });
 // 물받이·마개·밸브 (이름에 water, tray, gate, valve) 는 불투명하게 뽑는 부품이라 짙은 회색으로
-const opaque = new THREE.MeshStandardMaterial({ color: 0x3B4248, roughness: 0.55, metalness: 0.0 });
+const opaque = new THREE.MeshStandardMaterial({ color: ocol, roughness: 0.55, metalness: 0.0 });
 const matFor = (name) => /water|tray|gate|valve/.test(name) ? opaque : petg;
 const overlay = P.get('overlay') === '1';          // 1 이면 늘어놓지 않고 STL 좌표 그대로 겹친다
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshStandardMaterial({ color: 0xE4DFD6, roughness: 0.95 }));

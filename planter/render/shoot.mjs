@@ -19,6 +19,6 @@ page.on('pageerror', e => console.error('pageerror', e.message));
 page.on('console', m => { if (m.type() === 'error') console.error(m.text()); });
 await page.goto('http://planter.local' + url);
 await page.waitForFunction(() => window.__done === true, null, { timeout: 300000 });
-await page.screenshot({ path: out });
+await page.screenshot({ path: out, timeout: 300000 });
 await browser.close();
 console.log('wrote', out);
