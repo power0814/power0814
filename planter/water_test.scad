@@ -10,7 +10,7 @@
 // (처음 판은 받침 발 + 필로티였다: 맨 아래 코어 위에 집수조, 바닥에 눕힌 팔. 2026-11-27 판으로 바꿨다)
 //
 // part = "test_tower"  조립한 모습 (미리보기·틈 검사용)
-//        "core" "core_base" "plate" "arm" "tray" "gate" "basket" "valve_body" "valve_plug"   출력 방향 (cross_floor.scad 와 같은 이름)
+//        "core" "core_base" "plate" "arm" "tray" "gate" "cup" "valve_body" "valve_plug"   출력 방향 (cross_floor.scad 와 같은 이름)
 // openscad -o stl/test/w05_arm.stl -D 'part="arm"' water_test.scad
 
 include <cross_floor.scad>

@@ -18,7 +18,7 @@
 // part = "floor"       받침판 + 맨 아래 층                         "floor_water"     그 물받이·마개·밸브
 //        "floor_mid"   가운데 층 하나, 팔 축 z = 0                 "floor_mid_water" 그 물받이·마개
 //        "tower"       받침판 + 맨 아래 층 + 둘째 층, 물 부품까지 (틈 검사용)
-//        "arm" "core" "core_base" "plate" "core_joint" "tray" "tray_tilted" "gate" "basket" "tank" "valve_body" "valve_plug"   출력 방향
+//        "arm" "core" "core_base" "plate" "core_joint" "tray" "tray_tilted" "gate" "cup" "tank" "valve_body" "valve_plug"   출력 방향
 // openscad -o stl/cross_arm.stl -D 'part="arm"' cross_floor.scad
 
 part = "floor";
@@ -47,12 +47,17 @@ hook_w = 50 * k;     // 갈고리와 발꿈치 너비 (코어 쪽 끝에서 잰 
 // 받침 (발꿈치)
 heel_z = [-68, -54] * k;  // 받침 링과 발꿈치가 맞닿는 높이 범위 (낮을수록 좋다. 팔 아래 벽 안쪽이 −68.4)
 heel_l = 8 * k;      // 발꿈치가 팔 끝에서 바깥으로 차지하는 길이
-// 심는 창 (팔 위쪽)
-win_x  = [110, 300] * k;  // 창 둘이 놓이는 x 범위 (코어 축 기준)
-win_band = 20 * k;        // 두 창 사이 띠 (처음 Rhino 구상처럼 팔마다 창 둘, 사이에 띠)
-win_w  = 64 * k;
-win_L  = (win_x[1] - win_x[0] - win_band) / 2;   // 창 하나 길이 (코어 쪽 45° 뾰족한 끝 포함)
-wins   = [[win_x[0], win_x[0] + win_L], [win_x[1] - win_L, win_x[1]]];
+// 심는 칸 (팔 위쪽): 스퀘어클(|x|⁴ + |y|⁴ = (s/2)⁴) 칸이 한 줄로 같은 간격. 칸 하나에 모종 하나 (컵).
+// 아파트 입면처럼 같은 칸이 반복되고, 둥근 몸체 위에서는 가전의 타공처럼 읽힌다.
+// 출력할 때(코어 쪽이 위) 칸 윗변이 약 25 mm 걸치는 다리라 서포트 없이 나온다.
+cell_s = 34 * k;     // 칸 크기
+cell_p = 44 * k;     // 칸 간격 (사이 살 10)
+cell_n = 5;
+function cell_x(i) = 120 * k + i * cell_p;   // 칸 가운데 (코어 축 기준)
+module squircle(s, n = 4) {
+    polygon([for (t = [0 : 3 : 359]) let(c = cos(t), d = sin(t))
+        [s / 2 * sign(c) * pow(abs(c), 2 / n), s / 2 * sign(d) * pow(abs(d), 2 / n)]]);
+}
 // 쌓기
 twist  = 0;          // 층마다 돌리는 각도. 0 이면 팔이 위아래로 한 줄로 선다 (45 면 엇갈림)
 spig   = 40 * k;    // 꽂이 길이. 지름의 약 절반: 한쪽 무게를 받아도 위 마디가 테두리를 축으로 들리지 않게 (18 → 40)
@@ -88,7 +93,7 @@ tr_head = ceil(max(tr_x0 + 10, Rc + cl_out + gapc + heel_l + (heel_z[1] - tr_zb)
 tr_x   = [tr_x0, 316 * k];
 chute_x = round(tr_x0 + 0.55 * (tr_head - tr_x0));   // 홈통 끝 (코어 축에서). 물이 여기서 물받이 머리의 가운데 물길로 떨어진다
 div_end = 286 * k;   // 칸막이 끝. 이 너머 바깥 끝에서 옆 물길이 뿌리 칸으로 열린다
-gate_x = wins[0][0] + win_w / 2 - max(4, 6 * k);   // 마개 자리: 코어 쪽 창의 뾰족한 끝 아래 (바구니와 겹치지 않고 손이 닿는다)
+gate_x = cell_x(0);   // 마개 자리: 코어 쪽 첫 칸 아래 (컵을 빼고 젓가락으로 다룬다)
 sp_y   = [max(ch_hw + tw + 0.5, 10.5 * k), max(ch_hw + tw + 8, 30 * k)];   // 넘친 물 주둥이 (+y 쪽 하나)
 ch_y   = -(tr_b + tw - tw * sqrt(2));   // 옆 물길 바깥 끝 (물받이 안 바닥의 −y 모서리)
 dv_y   = ch_y + ch_f;    // 옆 물길과 뿌리 칸 사이 칸막이의 물길 쪽 면
@@ -128,11 +133,9 @@ module sector() {            // 이 팔의 몫: x ≥ |y| + 틈 (대각선 면 �
 module core_clear(extra = 0) {
     cylinder(h = 4 * R, r = Rc + cl_out + gapc + extra, center = true);
 }
-module window_cut() {        // 위쪽 벽의 심는 창 둘. 코어 쪽 끝은 45° (출력할 때 위로 뾰족). 두 창 사이는 띠
-    hw = win_w / 2;
-    for (w = wins) let(a = w[0], b = w[1])
-        translate([0, 0, R / 4]) linear_extrude(height = R)   // 위쪽 벽을 세로로 뚫는다 (둥근 벽이라 얇게 자르면 창이 좁아진다)
-            polygon([[a + hw, -hw], [b, -hw], [b, hw], [a + hw, hw], [a, 0]]);
+module window_cut() {        // 위쪽 벽의 심는 칸 (스퀘어클, 한 줄)
+    for (i = [0 : cell_n - 1])
+        translate([cell_x(i), 0, R / 4]) linear_extrude(height = R) squircle(cell_s);   // 위쪽 벽을 세로로 뚫는다
 }
 module arm() {
     difference() {
@@ -409,48 +412,42 @@ module gate() {
     }
 }
 
-// 심는 바구니: 위에서 보면 창과 같은 집 모양(코어 쪽 끝이 45° 로 뾰족한 오각형)이라 창을 거의 다 채운다.
-// 단면은 아래가 비대칭 45° V: 뿌리 칸 쪽은 물속까지, 옆 물길 쪽은 칸막이 위로 지나간다. 마개는 바구니를 들어내고 만진다.
-// 걸쇠 둘이 창 긴 변에 걸친다: 창의 곧은 부분이 시작하는 곳과 바깥 끝. 속에 배지를 채우고, V 바닥의 틈으로 물과 뿌리가 드나든다.
-// 뒤집어 뽑는다 (걸쇠가 판에, V 가 지붕).
-module bk_plan(i, inset = 0) {
-    w = wins[i];
-    hw = win_w / 2;
-    intersection() {
-        offset(delta = -(1 + inset)) polygon([[w[0] + hw, -hw], [w[1], -hw], [w[1], hw], [w[0] + hw, hw], [w[0], 0]]);
-        translate([w[0] - 1, -hw]) square([w[1] - w[0] + 2, 2 * hw]);
-    }
-}
-module basket(i = 0) {
-    w = wins[i];
-    hw = win_w / 2;
-    ze = sqrt(R * R - pow(hw, 2));            // 창 긴 변에서 팔 바깥면 높이
-    zt = ze + max(2, 3 * k);                  // 걸쇠 윗면
+// 심는 컵: 칸마다 하나. 위는 칸보다 넓은 스퀘어클 테(팔 바깥면에 얹힌다, 윗면 평평), 몸통은 칸보다 0.5 mm 작은 스퀘어클.
+// 바닥은 비대칭 45° V (bk_face): 꼭짓점 줄(y = bk_yr)은 뿌리 칸 물속, 옆 물길 쪽 면은 칸막이 위로 지나가 물길을 막지 않는다.
+// V 바닥을 가로지르는 틈으로 물과 뿌리가 드나든다. 뒤집어 뽑는다 (테 윗면이 판에, V 가 지붕).
+cup_c  = 0.5;                    // 칸과 몸통 사이 틈 (한쪽)
+cup_bz = max(2, 3 * k);          // 테가 칸 밖으로 나온 너비
+cup_top = R + max(1, 1.2 * k);   // 테 윗면 (팔 꼭대기보다 조금 위)
+module cup(i = 0) {
+    cx = cell_x(i);
+    cs = cell_s - 2 * cup_c;
     zb = bk_zb;
-    x1 = w[1] - 1;
-    lug = max(4, 6 * k);
+    ze = sqrt(R * R - pow(cell_s / 2, 2));   // 칸 긴 변에서 팔 바깥면 높이
     sl = max(1.6, 3 * k);                     // 틈 너비
-    sp = max(4, 7 * k);                       // 틈 간격 (사이 살 = sp − sl)
-    zs = lv_main + 0.5 * (ze - lv_main);      // 옆면 틈 위 끝 (물높이와 창 사이 가운데). 그 위 띠는 막혀 배지가 덜 흘러나온다
-    Y = 2 * hw;
-    module vee(dz, top) {                     // 비대칭 V 바닥 위쪽 공간 (x 방향으로 길게)
-        translate([w[0] - 2, 0, 0]) rotate([90, 0, 90]) linear_extrude(w[1] - w[0] + 4)
-            polygon([[bk_yr, zb + dz], [bk_yr + Y, zb + dz + Y], [bk_yr + Y, top], [bk_yr - Y, top], [bk_yr - Y, zb + dz + Y]]);
+    sp = max(4, 7 * k);                       // 틈 간격
+    zs = lv_main + 0.5 * (ze - lv_main);      // 옆면 틈 위 끝
+    module vee(dz, top) {                     // V 바닥 위쪽 공간: 꼭짓점 줄에서 양쪽 45° 로 top 까지
+        H = top - zb - dz;
+        translate([cx - cell_s, 0, 0]) rotate([90, 0, 90]) linear_extrude(2 * cell_s)
+            polygon([[bk_yr, zb + dz], [bk_yr + H, top], [bk_yr - H, top]]);
     }
     difference() {
         union() {
-            intersection() {                  // 몸통: 위는 집 모양 평면, 아래는 비대칭 45° V
-                translate([0, 0, zb - 1]) linear_extrude(zt - zb + 1) bk_plan(i);
-                vee(0, zt);
+            intersection() {                  // 몸통
+                translate([cx, 0, zb - 1]) linear_extrude(cup_top - zb + 1) squircle(cs);
+                vee(0, cup_top);
             }
-            for (x = [w[0] + hw, x1 - lug]) xbox([x, x + lug], [-hw - 5 * k - 1, hw + 5 * k + 1], [ze, zt]);
+            difference() {                    // 테: 아랫면은 팔 바깥면을 따라 깎는다
+                translate([cx, 0, R - 15]) linear_extrude(cup_top - (R - 15)) squircle(cell_s + 2 * cup_bz);
+                rotate([0, 90, 0]) cylinder(h = 4 * reach, r = R + 0.2, center = true);
+            }
         }
-        intersection() {                     // 속
-            translate([0, 0, zb - 1]) linear_extrude(zt - zb + 2) bk_plan(i, bk_w);
-            vee(bk_w * sqrt(2), zt + 1);
+        intersection() {                      // 속
+            translate([cx, 0, zb - 1]) linear_extrude(cup_top - zb + 2) squircle(cs - 2 * bk_w);
+            vee(bk_w * sqrt(2), cup_top + 1);
         }
-        for (x = [w[0] + max(5, 8 * k) : sp : x1 - bk_w - 1 - sl / 2])   // 물·뿌리 틈: 바구니 길이 전체, V 바닥을 가로질러 옆면 위로
-            xbox([x - sl / 2, x + sl / 2], [-hw - 1, hw + 1], [zb - 1, zs]);
+        for (j = [-1.5 : 1 : 1.5])            // 물·뿌리 틈: V 바닥을 가로질러 옆면 위로
+            translate([cx + j * sp, 0, 0]) xbox([-sl / 2, sl / 2], [-cs / 2 - 1, cs / 2 + 1], [zb - 1, zs]);
     }
 }
 
@@ -542,7 +539,7 @@ module floor_set(base = false) {
     for (a = [0, 90, 180, 270]) rotate(a) arm();
 }
 module water_set(base = false) {
-    for (a = [0, 90, 180, 270]) rotate(a) { tray_full(); basket(0); basket(1); gate(); }
+    for (a = [0, 90, 180, 270]) rotate(a) { tray_full(); for (i = [0 : cell_n - 1]) cup(i); gate(); }
     if (base) rotate(45) translate([0, 0, sump_z]) { valve_body(); translate([vx, 0, 0]) valve_plug(); }
 }
 function base_lift() = pl_t - core_bot();   // 맨 아래 층 팔 축 높이 (탁자에서)
@@ -570,7 +567,7 @@ else if (part == "tray") translate([0, 0, -tr_zb]) tray_full();   // 바로 세�
 else if (part == "tray_tilted") translate([0, 0, (tr_b - tr_zb) / sqrt(2)]) rotate([45, 0, 0]) tray_full();   // 예전 방향 (45° 눕힘): 실물 크기에서 높고 얇은 기운 벽이 흔들려 두 번 실패
 else if (part == "gate") translate([0, 0, 1]) rotate([0, -90, 0]) translate([-gate_x, 0, 0]) gate();
 else if (part == "tank") translate([-tk_x[0], 0, -tr_zb]) tank();
-else if (part == "basket") translate([-wins[0][0], 0, sqrt(R * R - pow(win_w / 2, 2)) + max(2, 3 * k)]) rotate([180, 0, 0]) basket(0);   // 두 창의 바구니는 같은 모양   // 두 창의 바구니는 같은 모양
+else if (part == "cup") translate([-cell_x(0), 0, cup_top]) rotate([180, 0, 0]) cup(0);   // 뒤집어 (테 윗면이 판에). 칸마다 같은 모양
 else if (part == "valve_body") translate([0, 0, dk_w]) valve_body();
 else if (part == "valve_plug") translate([0, 0, 16 + 6]) rotate([180, 0, 0]) valve_plug();
 
