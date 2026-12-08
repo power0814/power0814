@@ -1,0 +1,69 @@
+{
+ "_note": "실제 장서 (창 밑 책장 첫 일곱 권). mm. measured=true 인 값만 실측, 나머지는 공개 판형 또는 미정(null).",
+ "books": [
+  {
+   "id": "P1",
+   "label": "Pentagram: Living by Design (두꺼운 권)",
+   "h": 277,
+   "w": 212,
+   "t": 53,
+   "measured": [
+    "w",
+    "t"
+   ],
+   "note": "h 는 공개 판형 값"
+  },
+  {
+   "id": "P2",
+   "label": "Pentagram: Living by Design (얇은 권)",
+   "h": 277,
+   "w": 212,
+   "t": 42,
+   "measured": [
+    "w",
+    "t"
+   ],
+   "note": "h 는 공개 판형 값"
+  },
+  {
+   "id": "R1",
+   "label": "As Little Design as Possible (Dieter Rams)",
+   "h": 277,
+   "w": 211,
+   "t": null,
+   "measured": []
+  },
+  {
+   "id": "A1",
+   "label": "Tadao Ando 0",
+   "h": 250,
+   "w": 193,
+   "t": null,
+   "measured": []
+  },
+  {
+   "id": "F1",
+   "label": "FUSE 1-20",
+   "h": 219,
+   "w": 171,
+   "t": null,
+   "measured": []
+  },
+  {
+   "id": "K1",
+   "label": "현대 건축: 비판적 역사 (한국어판) 1",
+   "h": 223,
+   "w": 152,
+   "t": null,
+   "measured": []
+  },
+  {
+   "id": "K2",
+   "label": "현대 건축: 비판적 역사 (한국어판) 2",
+   "h": 223,
+   "w": 152,
+   "t": null,
+   "measured": []
+  }
+ ]
+}

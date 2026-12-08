@@ -6,8 +6,8 @@
 // openscad -o stl/book_mat_53x212.stl -D 'part="one"' -D idx=0 book_mat.scad
 
 books = [   // [두께 t, 너비 w] mm — 실측
-    [53, 212],
-    [42, 212],
+    [53, 212],   // Pentagram: Living by Design, 두꺼운 권
+    [42, 212],   // Pentagram: Living by Design, 얇은 권
 ];
 mat_h = 2;      // 판 두께
 r     = 3;      // 모서리 둥글기 (평면)
