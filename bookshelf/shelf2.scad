@@ -224,8 +224,20 @@ module place(kind, c = undef) {
     else children();
 }
 
+// 바닥 철판 (기단): 책장 뒤끝에 맞추고 앞으로 나온다. 받침을 밑에서 나사로 잡는다.
+plinth    = true;
+plinth_t  = 6;
+plinth_w  = 300;          // x
+plinth_d  = 320;          // y (벽 쪽 0 부터)
+plinth_r  = 6;            // 모서리 둥글기
+module plinth_plate() {
+    translate([total_w / 2 - plinth_w / 2, 0, -plinth_t]) linear_extrude(plinth_t)
+        offset(r = plinth_r) offset(delta = -plinth_r) square([plinth_w, plinth_d]);
+}
+
 olive = "#748C45"; olive_d = "#5E7236";
 module assembly() {
+    if (plinth) color("#A3A8AD") plinth_plate();
     for (c = cells) {
         color(olive) base(c);
         color(olive_d) wedge(c);
