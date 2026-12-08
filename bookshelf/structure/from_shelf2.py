@@ -37,7 +37,8 @@ W = S["total_w"]
 piers = [dict(id=f"Q{k}", course=0, x0=p["x0"], x1=p["x1"], xc=(p["x0"] + p["x1"]) / 2, runs=["R0"], top=zc,
               supports=[dict(run=None, x0=p["x0"], x1=p["x1"], base=0.0)], rows=C["rows"],
               depth=S["depth"] - C["y0"]) for k, p in enumerate(S["piers"])]
-runs = [dict(id="R0", course=0, level=zc, x0=0.0, x1=W, cells=low, upper=up, piers=["Q0", "Q1"], rows=C["rows"], upper_piers=[]),
+piers = []   # 북엔드는 보를 받치지 않는다 (책과 보만으로 선다)
+runs = [dict(id="R0", course=0, level=zc, x0=C["pier_w"], x1=W - C["pier_w"], cells=low, upper=up, piers=[], rows=C["rows"], upper_piers=[]),
         dict(id="R1", course=1, level=S["level1"] + C["pad_out"] + C["cover_t"], x0=min(b["x0"] for b in books if b["course"] == 1),
              x1=max(b["x1"] for b in books if b["course"] == 1), cells=up, upper=[], piers=[], rows=[], upper_piers=[])]
 out = dict(system="shelf2", params=params, width=W, height=S["height"], books=books, runs=runs, piers=piers)

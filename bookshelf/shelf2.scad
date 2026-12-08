@@ -92,7 +92,17 @@ function posts_xy(c) = [
     for (xx = [c[2] + 0.3, c[3] - 0.3 - post_t]) for (yy = [post_back(c), post_front(c)]) [xx, yy]];
 
 // ---------- 받침
+// 아래 단 양 끝 칸: 받침 바깥쪽에 북엔드 판을 붙인다 (책이 옆으로 밀리지 않게). 보는 받치지 않는다.
+function end_side(c) = c[1] != 0 ? 0 : (abs(c[2] - piers[0][1]) < 0.01 ? -1 : (abs(c[3] - piers[1][0]) < 0.01 ? 1 : 0));
+module bookend(c) {
+    s = end_side(c);
+    p = s < 0 ? piers[0] : piers[1];
+    translate([p[0] + gap, yp, 0]) cube([p[1] - p[0] - 2 * gap, yf(c) - yp, bookend_h]);
+    // 판과 받침을 잇는 띠 (틈 0.2 를 메운다)
+    translate([s < 0 ? p[1] - gap - 0.01 : c[3] - gap - 0.01, yp, 0]) cube([2 * gap + 0.02, yf(c) - yp, c[10]]);
+}
 module base(c) {
+    if (end_side(c) != 0) bookend(c);
     difference() {
         translate([px0(c), yp, c[9]]) cube([px1(c) - px0(c), yf(c) - yp, c[10] - c[9]]);
         for (p = posts_xy(c))   // 기둥 홈 (위에서)
@@ -147,9 +157,9 @@ function post_len(c) = (c[8] + pad_out + hole - slip) - (c[10] - pocket);
 module post(c, p) { translate([p[0], p[1], c[10] - pocket]) cube([post_t, post_d, post_len(c)]); }
 
 // ---------- 보와 줄 끝 기둥
-module rod(r) {   // 보 (이름은 예전 막대 그대로)
+module rod(r) {   // 보 (이름은 예전 막대 그대로). 아래 단 덮개들 위로만 걸친다
     difference() {
-        translate([gap, r, zc - bar_h / 2]) rotate([90, 0, 90]) linear_extrude(total_w - 2 * gap) bar2d();
+        translate([piers[0][1] + gap, r, zc - bar_h / 2]) rotate([90, 0, 90]) linear_extrude(piers[1][0] - piers[0][1] - 2 * gap) bar2d();
         for (c = cells) if (c[1] == 1) for (k = c[11]) if (k[0] == r) peg_hole(k[1], r);
     }
 }
@@ -226,8 +236,6 @@ module assembly() {
         color(c[1] == 0 ? "#B9B2A6" : "#D8D2C6", 0.9) book(c);
     }
     color(olive_d) for (r = rows) rod(r);
-    color(olive) for (p = piers) pier(p);
-    color(olive_d) brace();
 }
 
 // 시험 조각: 보 40 mm (핀 구멍 하나) + 아래 단 덮개 보 홈 조각 20 mm + 위 단 받침 똑딱 핀 조각
@@ -252,7 +260,9 @@ c = cells[min(i, len(cells) - 1)];
 if (part == "assembly") assembly();
 else if (part == "base") {
     if (print) {
-        if (c[1] == 1) translate([-px0(c), -yp, c[10]]) mirror([0, 0, 1]) base(c);
+        if (end_side(c) < 0) rotate([0, -90, 0]) translate([-(piers[0][0] + gap), -yp, 0]) base(c);       // 북엔드 판을 판에 눕힌다
+        else if (end_side(c) > 0) rotate([0, 90, 0]) translate([-(piers[1][1] - gap), -yp, 0]) base(c);
+        else if (c[1] == 1) translate([-px0(c), -yp, c[10]]) mirror([0, 0, 1]) base(c);
         else translate([-px0(c), -yp, -c[9]]) base(c);
     } else base(c);
 }
@@ -260,7 +270,7 @@ else if (part == "wedge")   { if (print) translate([-c[4], -y0, -c[10]]) wedge(c
 else if (part == "carrier") { if (print) translate([-c[4], -y0, -(c[10] + drop)]) carrier(c); else carrier(c); }
 else if (part == "cover")   { if (print) translate([-px0(c), -yp, -(c[8] + pad_out)]) cover(c); else cover(c); }
 else if (part == "post")    { if (print) cube([post_len(c), post_d, post_t]); else for (p = posts_xy(c)) post(c, p); }
-else if (part == "rod")     { if (print) translate([-gap, -rows[j], -(zc - bar_h / 2)]) rod(rows[j]); else rod(rows[j]); }
+else if (part == "rod")     { if (print) translate([-(piers[0][1] + gap), -rows[j], -(zc - bar_h / 2)]) rod(rows[j]); else rod(rows[j]); }
 else if (part == "pier")    { if (print) rotate([0, -90, 0]) translate([-(piers[j][0] + gap), -yp, 0]) pier(piers[j]); else pier(piers[j]); }
 else if (part == "brace")   { if (print) linear_extrude(brace_t) brace2d(); else brace(); }
 else if (part == "clip_test") clip_test();
