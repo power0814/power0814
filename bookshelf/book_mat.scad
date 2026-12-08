@@ -19,7 +19,8 @@ books = [   // [두께 t, 너비 w] mm — 실측
     [53, 212],   // Pentagram: Living by Design, 두꺼운 권
     [42, 212],   // Pentagram: Living by Design, 얇은 권
     [35, 172],   // FUSE 1-20
-    [43, 153],   // 현대 건축: 비판적 역사 (한국어판)
+    [34, 153],   // 현대 건축: 비판적 역사 1 (한국어판) — 너비는 2권과 같다고 가정
+    [43, 153],   // 현대 건축: 비판적 역사 2 (한국어판)
     [25, 191],   // Tadao Ando 0
     [42, 212],   // As Little Design as Possible (Dieter Rams)
 ];
@@ -28,7 +29,7 @@ pad_out = 0.75;  // 홈 밖으로 나와 책에 닿는 높이
 fit_xy  = 0.2;   // 홈과 패드 사이 한쪽 틈 (TPU 는 살짝 눌러 끼우면 잡힌다)
 r       = 3;     // 모서리 둥글기 (평면)
 ch      = 0.4;   // 책 쪽 모서리 모따기 (출력할 때 위, 끼우면 책 쪽)
-gap     = 10;
+gap     = 6;
 part    = "set";
 idx     = 0;
 $fn     = 48;
@@ -57,7 +58,8 @@ function xoff(i) = i == 0 ? 0 : xoff(i - 1) + books[i - 1][0] + gap;
 
 if (part == "one") pad(books[idx][0], books[idx][1]);
 else if (part == "coupon") coupon();
-else for (i = [0 : len(books) - 1]) translate([xoff(i), 0, 0]) pad(books[i][0], books[i][1]);
+else for (i = [0 : len(books) - 1])   // 길게 눕혀 y 로 쌓는다: 너비 합 + 틈 ≤ 320
+    translate([0, xoff(i), 0]) translate([books[i][1], 0, 0]) rotate(90) pad(books[i][0], books[i][1]);
 
 for (b = books) {
     echo(str("PAD ", b[0], " x ", b[1], " x ", pad_h, " mm"));
