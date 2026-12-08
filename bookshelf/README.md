@@ -116,3 +116,20 @@ node render/shoot.mjs            # 또는: node render/shoot.mjs hero silhouette
   헐거우면 0.1, 안 들어가면 0.3.
 - `stl/headpad_set.stl` 일곱 장 한 판(212 × 310, 길게 눕혀 배치), `stl/headpad_<두께>x<너비>.stl` 낱장.
   책이 늘면 `books`에 [두께, 너비]를 더한다.
+
+## 2안 실물: 일곱 권 책장 (`shelf2.py`, `shelf2.scad`)
+
+![shelf2](renders/shelf2/assembly.png)
+
+- 아래 단(대): Rams · Pentagram 두꺼운 권 · 얇은 권 · Ando, 양 끝에 줄 끝 기둥. 위 단(소): FUSE · 현대 건축 1 · 2.
+  폭 218 × 깊이 217 × 높이 약 547 mm. 아래 단 덮개 위로 막대 세 줄(벽에서 15 · 95 · 160 mm, Ø16)이 지나가고 위 단 받침이 그 위에 선다.
+  셋째 줄을 175 → 160 으로 당긴 건 FUSE 의 무게중심(벽에서 91)이 15–95 줄 사이 여유 밖이어서다.
+- 칸마다: 받침(높이 차 흡수, 모서리 기둥 홈) · 쐐기 · 받침판(책과 함께 빠짐) · TPU 머리 패드(`book_mat.scad`) ·
+  덮개(패드 홈, 아래 단은 막대 클립) · 모서리 기둥 4개(3 × 8, 덮개 구멍 속에서 1.5 mm 떠 있음).
+- 클립: 막대 둘레 0.2 mm 틈, 턱은 막대 중심 ±2.5. 위 단 받침 클립은 아래 덮개 클립과 x 로 3 mm 이상 떨어진 자리.
+- 위 단은 모서리 기둥 홈이 막대 홈을 뚫지 않게 기둥을 막대 줄 사이로 옮겼다.
+- `python3 shelf2.py` → `shelf2_data.scad`, `out/shelf2/layout.json`. 부품은 `openscad -D 'part="base"' -D i=0 -D print=true shelf2.scad`.
+  출력용 STL 은 `stl/shelf2/` (칸 id_부품, rod0–2, pier0–1, clip_test). 위 단 받침은 윗면을 판에 대고 뒤집어 출력한다.
+- 겹침 검사: 모든 부품·책 쌍에서 겹침 없음 (패드 모서리를 각진 상자로 본 근사 오차만 남음).
+- **먼저 `clip_test.stl`** (막대 조각 + 덮개 클립 + 위 단 받침 클립, 약 9 g)로 끼움 힘과 유격을 확인한 뒤 본 출력.
+- 아직 안 한 것: 이 배치로 구조 해석 다시 돌리기, 클립 강도 실측, 벽 고정.
