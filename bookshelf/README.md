@@ -114,6 +114,7 @@ node render/shoot.mjs            # 또는: node render/shoot.mjs hero silhouette
   패드가 0.75 mm 밑으로 나와 책에 닿는다. 접착제 없이 끼운다. 높이 계산에서 코르크 1.5 대신 0.75를 쓴다.
 - 홈 틈은 `stl/headpad_coupon.stl`(PETG, 40 × 40 모서리 조각, 약 6 g)에 패드 모서리를 끼워 보고 `fit_xy`로 맞춘다.
   헐거우면 0.1, 안 들어가면 0.3.
+- `stl/headpad_set_rest5.stl` 펜타그램 두 권을 뺀 다섯 장 한 판 (FUSE · 현대 건축 1 · 2 · Ando · Rams).
 - `stl/headpad_set.stl` 일곱 장 한 판(212 × 310, 길게 눕혀 배치), `stl/headpad_<두께>x<너비>.stl` 낱장.
   책이 늘면 `books`에 [두께, 너비]를 더한다.
 
