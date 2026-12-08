@@ -164,8 +164,34 @@ module pier2d() {   // (y, z)
     }
 }
 module pier(p) {
-    translate([p[0] + gap, yp, 0]) rotate([90, 0, 90]) linear_extrude(p[1] - p[0] - 2 * gap) pier2d();
+    difference() {
+        translate([p[0] + gap, yp, 0]) rotate([90, 0, 90]) linear_extrude(p[1] - p[0] - 2 * gap) pier2d();
+        for (z = brace_holes)   // 뒷면 버팀 나사 자리 (M3 를 바로 박는 구멍)
+            translate([(p[0] + p[1]) / 2, yp - 1, z]) rotate([-90, 0, 0]) cylinder(d = 2.6, h = 1 + 9, $fn = 16);
+    }
     for (r = rows) clip_up((p[0] + p[1]) / 2, r, -rod_flat, p[1] - p[0] - 2 * gap);
+}
+
+// 뒷면 X 자 버팀: 두 줄 끝 기둥의 뒷다리를 잇는 판 틀. 책장 길이 방향(x)으로 흔들리지 않게 잡는다.
+// 기둥 뒷면(y = yp)에 붙고 M3 나사 6개로 고정. 벽에서 brace_t 만큼 책장이 앞으로 나온다.
+brace_t     = 5.0;
+brace_holes = [25, cover0_top / 2, cover0_top - 25];
+module brace2d() {   // (x, z)
+    W = total_w - 2 * gap; H = cover0_top; lw = pier_w - 2 * gap;
+    difference() {
+        union() {
+            difference() { square([W, H]); translate([lw, rail_b]) square([W - 2 * lw, H - rail_b - rail_t]); }
+            intersection() {
+                translate([lw, rail_b]) square([W - 2 * lw, H - rail_b - rail_t]);
+                for (d = [[[lw, rail_b], [W - lw, H - rail_t]], [[W - lw, rail_b], [lw, H - rail_t]]])
+                    hull() for (q = d) translate(q) circle(d = diag_w * 1.15, $fn = 24);
+            }
+        }
+        for (x = [lw / 2, W - lw / 2], z = brace_holes) translate([x, z]) circle(d = 3.4, $fn = 16);
+    }
+}
+module brace() {
+    translate([gap, yp - 0.2, 0]) rotate([90, 0, 0]) linear_extrude(brace_t) brace2d();
 }
 
 // ---------- 책 (미리보기)
@@ -196,6 +222,7 @@ module assembly() {
     }
     color(olive_d) for (r = rows) rod(r);
     color(olive) for (p = piers) pier(p);
+    color(olive_d) brace();
 }
 
 // 시험 조각: 막대 40 mm + 덮개 클립 (판 20 × 30) + 위 단 받침 클립 (막대 홈이 있는 판, 뒤집어 출력)
@@ -230,6 +257,7 @@ else if (part == "cover")   { if (print) translate([-px0(c), -yp, -(c[8] + pad_o
 else if (part == "post")    { if (print) cube([post_len(c), post_d, post_t]); else for (p = posts_xy(c)) post(c, p); }
 else if (part == "rod")     { if (print) translate([-gap, -rows[j], -(zc - rod_flat)]) rod(rows[j]); else rod(rows[j]); }
 else if (part == "pier")    { if (print) rotate([0, -90, 0]) translate([-(piers[j][0] + gap), -yp, 0]) pier(piers[j]); else pier(piers[j]); }
+else if (part == "brace")   { if (print) linear_extrude(brace_t) brace2d(); else brace(); }
 else if (part == "clip_test") clip_test();
 
 echo(str("SHELF ", total_w, " x ", depth, " x ", height, " mm; rod centre ", zc));
