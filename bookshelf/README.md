@@ -103,3 +103,9 @@ node render/shoot.mjs            # 또는: node render/shoot.mjs hero silhouette
 - 지름 20 mm, 두께 3 mm 원판. 위 모서리를 0.6 mm 깎아 홈에 넣기 쉽게 했다.
 - 칸 바닥에 지름 20.4 mm, 깊이 1.5 mm 홈을 내고 끼운다. 패드가 1.5 mm 나와 바닥에 닿는다.
 - `stl/pad.stl` 하나, `stl/pad_x12.stl` 열두 개 한 판.
+
+## 책 밑 TPU 판 (`book_mat.scad`)
+
+- 책을 세웠을 때 바닥 면(두께 × 너비) 그대로, 두께 2 mm, 모서리 R3, 위 모서리 0.4 mm 모따기.
+- 실측 두 권: 53 × 212 mm(약 27 g), 42 × 212 mm(약 22 g). `books` 목록에 [두께, 너비]를 더하면 늘어난다.
+- `stl/book_mat_set.stl` 두 장 한 판(105 × 212 mm), `stl/book_mat_53x212.stl`, `stl/book_mat_42x212.stl` 낱장.
