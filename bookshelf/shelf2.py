@@ -25,11 +25,12 @@ C = dict(
     gap=0.2,               # 이웃 부품 사이 틈 (한쪽)
     pier_w=8.0,            # 줄 끝 기둥 두께 (눕혀 출력하는 판)
     lift=10.5, drop=2.0,   # 받침판(carrier)+쐐기 높이, 쐐기를 빼면 내려가는 높이
-    pad_out=0.75, cover_t=3.5,  # 머리 패드가 덮개 밑으로 나온 높이, 덮개 판 두께 (패드 홈 0.75 포함)
-    rod_r=8.0, rod_flat=6.5, rod_top=9.5,  # 막대: 지름 16, 밑면 평평 (중심 −6.5), 위는 45° 로 모아 +9.5 에서 자름
+    pad_out=0.75,          # 머리 패드가 덮개 밑으로 나온 높이
+    cover_t=3.5,           # 위 단 덮개 두께 (패드 홈 0.75 포함)
+    cover0_t=14.0,         # 아래 단 덮개 두께: 윗면 홈에 보가 묻혀 윗면이 평평하다
+    bar_w=22.0, bar_h=12.0, bar_ch=1.5,  # 보 (예전 둥근 막대 자리): 폭 22 × 높이 12, 위 모서리 1.5 모따기
     s_min=14.0,            # 받침 최소 높이 (받침 바닥 3.5 + 받침판·쐐기 10.5)
-    up_above=4.0,          # 위 단 받침 밑면 = 막대 중심 + 4 (아래 덮개 클립 팔 끝 +3.4 보다 위)
-    up_ceiling=2.5,        # 위 단 받침: 막대 홈 천장 위 최소 두께
+    up_min_t=4.0,          # 위 단 받침 최소 두께 (평평한 덮개·보 윗면에 바로 선다)
 )
 
 
@@ -42,10 +43,10 @@ def build():
 
     # 높이
     level0 = max(b["h"] for b in L) + C["s_min"]               # 아래 단 책 머리
-    cover0_top = level0 + C["pad_out"] + C["cover_t"]           # = 막대 밑면
-    zc = cover0_top + C["rod_flat"]                             # 막대 중심
-    up_bottom = zc + C["up_above"]
-    up_top_min = zc + C["rod_top"] + C["up_ceiling"]
+    cover0_top = level0 + C["pad_out"] + C["cover0_t"]          # = 보 윗면 (평평)
+    zc = cover0_top - C["bar_h"] / 2                            # 보 중심
+    up_bottom = cover0_top
+    up_top_min = up_bottom + C["up_min_t"]
     level1 = up_top_min + C["lift"] + max(b["h"] for b in U)    # 위 단 책 머리
 
     cells = []
@@ -64,32 +65,13 @@ def build():
                           base_z0=up_bottom, base_top=level1 - b["h"] - C["lift"]))
         ux += p
 
-    # 클립 자리 (막대 줄마다): 아래 단 덮개는 칸 가운데, 위 단 받침은 아래 클립과 3 mm 이상 떨어진 가장 가운데 자리
-    CW, MIN_GAP = 8.0, 3.0
+    # 위 단 받침이 보에 꽂히는 똑딱 핀 자리: 받침 밑에 온전히 들어가는 보 줄마다 칸 가운데 하나
     for c in cells:
         c["clips"] = []
-    for r in C["rows"]:
-        taken = [(C["pier_w"] / 2 - CW / 2, C["pier_w"] / 2 + CW / 2),
-                 (total_w - C["pier_w"] / 2 - CW / 2, total_w - C["pier_w"] / 2 + CW / 2)]
-        for c in cells:
-            if c["course"] == 0:
-                c["clips"].append([r, c["xc"]]); taken.append((c["xc"] - CW / 2, c["xc"] + CW / 2))
-        for c in cells:
-            if c["course"] != 1:
-                continue
-            if not (r - 10.6 >= C["yp"] and r + 10.6 <= C["y0"] + c["w"]):
-                continue  # 이 줄 위에서 클립 팔이 받침 밖으로 나간다 → 홈만
-            lo, hi = c["x0"] + C["gap"] + 1 + CW / 2, c["x1"] - C["gap"] - 1 - CW / 2
-            best = None
-            for k in range(0, 400):
-                for s in (1, -1):
-                    xc = c["xc"] + s * k * 0.5
-                    if lo <= xc <= hi and all(xc + CW / 2 + MIN_GAP <= a or xc - CW / 2 - MIN_GAP >= b2 for a, b2 in taken):
-                        best = xc; break
-                if best is not None:
-                    break
-            if best is not None:
-                c["clips"].append([r, best]); taken.append((best - CW / 2, best + CW / 2))
+        if c["course"] == 1:
+            for r in C["rows"]:
+                if r - 6 >= C["yp"] and r + 6 <= C["y0"] + c["w"]:
+                    c["clips"].append([r, c["xc"]])
 
     # 무게중심 확인: 위 책은 딛는 막대 줄 두 개 이상, 무게중심이 그 사이 (여유 10)
     for c in cells:
@@ -142,7 +124,7 @@ if __name__ == "__main__":
     L = build()
     write(L)
     print(f"width {L['total_w']:.1f}  depth {L['depth']:.1f}  height {L['height']:.2f} mm")
-    print(f"level0 {L['level0']}  rod centre {L['zc']:.2f}  level1 {L['level1']:.2f}")
+    print(f"level0 {L['level0']}  bar centre {L['zc']:.2f}  level1 {L['level1']:.2f}")
     for c in L["cells"]:
         extra = f"  rows_under {c.get('rows_under')} cg_ok {c.get('cg_ok')}" if c["course"] else ""
         print(f"  {c['id']} c{c['course']} x {c['x0']:.1f}–{c['x1']:.1f}  base {c['base_z0']:.2f}–{c['base_top']:.2f}"

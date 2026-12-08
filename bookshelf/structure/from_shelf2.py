@@ -16,7 +16,7 @@ from layout import book_kg
 
 zc = S["zc"]
 params = dict(y0=C["y0"], rows=C["rows"], edge=10.0, cg_margin=10.0, side=C["side"], s_min=C["s_min"],
-              cap_t=zc - S["level0"], rod_r=C["rod_r"], rod_ext=0.0, pier_w=C["pier_w"],
+              cap_t=zc - S["level0"], rod_r=C["bar_h"] / 2, rod_ext=0.0, pier_w=C["pier_w"],
               post=[3.0, 8.0], slip=1.5)
 books, low, up = [], [], []
 for c in S["cells"]:
@@ -38,7 +38,7 @@ piers = [dict(id=f"Q{k}", course=0, x0=p["x0"], x1=p["x1"], xc=(p["x0"] + p["x1"
               supports=[dict(run=None, x0=p["x0"], x1=p["x1"], base=0.0)], rows=C["rows"],
               depth=S["depth"] - C["y0"]) for k, p in enumerate(S["piers"])]
 runs = [dict(id="R0", course=0, level=zc, x0=0.0, x1=W, cells=low, upper=up, piers=["Q0", "Q1"], rows=C["rows"], upper_piers=[]),
-        dict(id="R1", course=1, level=S["level1"] + (zc - S["level0"]), x0=min(b["x0"] for b in books if b["course"] == 1),
+        dict(id="R1", course=1, level=S["level1"] + C["pad_out"] + C["cover_t"], x0=min(b["x0"] for b in books if b["course"] == 1),
              x1=max(b["x1"] for b in books if b["course"] == 1), cells=up, upper=[], piers=[], rows=[], upper_piers=[])]
 out = dict(system="shelf2", params=params, width=W, height=S["height"], books=books, runs=runs, piers=piers)
 p = ROOT / "out/shelf2/analysis_layout.json"

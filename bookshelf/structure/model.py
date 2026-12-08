@@ -33,6 +33,8 @@ MATS = {
                    allow=8.0, rho=1.27e-6, kappa=0.9),
     "petg16": dict(name="출력 PETG Ø16 (속 100%)", E=1800.0, creep=2.5, G=650.0, D=16.0, d=0.0,
                    allow=8.0, rho=1.27e-6, kappa=0.9),
+    "petg22x12": dict(name="출력 PETG 보 22 × 12 (속 100%)", E=1800.0, creep=2.5, G=650.0, b=22.0, h=12.0,
+                      allow=8.0, rho=1.27e-6, kappa=5 / 6),
     "beech12": dict(name="너도밤나무 환봉 Ø12", E=11000.0, creep=1.6, G=690.0, D=12.0, d=0.0,
                     allow=18.0, rho=0.72e-6, kappa=0.9),
     "alu12": dict(name="알루미늄 관 Ø12 × 1.5", E=69000.0, creep=1.0, G=26000.0, D=12.0, d=9.0,
@@ -43,6 +45,8 @@ PETG_PART = 1.27e-6 * 0.45   # 받침·덮개: PETG, 채움 포함 평균 밀도
 
 
 def section(m):
+    if "b" in m:   # 직사각형 보 (세로 휨: 높이 h)
+        return m["b"] * m["h"], m["b"] * m["h"] ** 3 / 12
     D, d = m["D"], m["d"]
     A = math.pi / 4 * (D * D - d * d)
     I = math.pi / 64 * (D ** 4 - d ** 4)
@@ -141,7 +145,7 @@ def build(L, mat="petg12", removed=(), k_c=5000.0, long_term=True, gaps=None, sn
         raise ValueError("piers are modelled only with the clip detail")
     m = Model()
     m.ground = ground
-    info = dict(rods={}, books={}, caps={}, shoes={}, loads_total=0.0, EI=EI, A=A, I=I, c=M["D"] / 2, mat=M,
+    info = dict(rods={}, books={}, caps={}, shoes={}, loads_total=0.0, EI=EI, A=A, I=I, c=(M["h"] if "b" in M else M["D"]) / 2, mat=M,
                 detail=detail, vertical=[])
     gap = gaps or (lambda *a: 0.0)
 
