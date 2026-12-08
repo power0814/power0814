@@ -28,10 +28,15 @@
   {
    "id": "R1",
    "label": "As Little Design as Possible (Dieter Rams)",
-   "h": 277,
-   "w": 211,
-   "t": null,
-   "measured": []
+   "h": 271,
+   "w": 212,
+   "t": 42,
+   "measured": [
+    "h",
+    "w",
+    "t"
+   ],
+   "note": ""
   },
   {
    "id": "A1",

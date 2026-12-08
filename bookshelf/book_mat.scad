@@ -21,6 +21,7 @@ books = [   // [두께 t, 너비 w] mm — 실측
     [35, 172],   // FUSE 1-20
     [43, 153],   // 현대 건축: 비판적 역사 (한국어판)
     [25, 191],   // Tadao Ando 0
+    [42, 212],   // As Little Design as Possible (Dieter Rams)
 ];
 pad_h   = 1.5;   // 패드 두께 (원래 코르크 두께)
 pad_out = 0.75;  // 홈 밖으로 나와 책에 닿는 높이
