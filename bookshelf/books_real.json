@@ -4,26 +4,28 @@
   {
    "id": "P1",
    "label": "Pentagram: Living by Design (두꺼운 권)",
-   "h": 277,
+   "h": 263,
    "w": 212,
    "t": 53,
    "measured": [
+    "h",
     "w",
     "t"
    ],
-   "note": "h 는 공개 판형 값"
+   "note": ""
   },
   {
    "id": "P2",
    "label": "Pentagram: Living by Design (얇은 권)",
-   "h": 277,
+   "h": 263,
    "w": 212,
    "t": 42,
    "measured": [
+    "h",
     "w",
     "t"
    ],
-   "note": "h 는 공개 판형 값"
+   "note": ""
   },
   {
    "id": "R1",
