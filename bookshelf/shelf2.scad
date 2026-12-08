@@ -148,10 +148,23 @@ module post(c, p) { translate([p[0], p[1], c[10] - pocket]) cube([post_t, post_d
 module rod(r) {
     translate([gap, r, zc]) rotate([90, 0, 90]) linear_extrude(total_w - 2 * gap) rod2d();
 }
-// 줄 끝 기둥: 아래 단 책 깊이만큼의 얇은 판 (창 없음). 눕혀 출력한다.
+// 줄 끝 기둥: 아래 단 책 깊이만큼의 X 자 버팀 틀 (앞뒤 다리 + 위아래 가로대 + 대각선 둘). 눕혀 출력한다.
 pier_y1 = depth;
+leg_w  = 10;    // 앞뒤 다리 폭
+rail_b = 10;    // 아래 가로대
+rail_t = 12;    // 위 가로대 (막대 클립이 선다)
+diag_w = 8;     // 대각선 폭
+module pier2d() {   // (y, z)
+    W = pier_y1 - yp; H = cover0_top;
+    difference() { square([W, H]); translate([leg_w, rail_b]) square([W - 2 * leg_w, H - rail_b - rail_t]); }
+    intersection() {
+        translate([leg_w, rail_b]) square([W - 2 * leg_w, H - rail_b - rail_t]);
+        for (d = [[[leg_w, rail_b], [W - leg_w, H - rail_t]], [[W - leg_w, rail_b], [leg_w, H - rail_t]]])
+            hull() for (q = d) translate(q) circle(d = diag_w * 1.15, $fn = 24);
+    }
+}
 module pier(p) {
-    translate([p[0] + gap, yp, 0]) cube([p[1] - p[0] - 2 * gap, pier_y1 - yp, cover0_top]);
+    translate([p[0] + gap, yp, 0]) rotate([90, 0, 90]) linear_extrude(p[1] - p[0] - 2 * gap) pier2d();
     for (r = rows) clip_up((p[0] + p[1]) / 2, r, -rod_flat, p[1] - p[0] - 2 * gap);
 }
 
