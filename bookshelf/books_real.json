@@ -37,9 +37,13 @@
    "id": "A1",
    "label": "Tadao Ando 0",
    "h": 250,
-   "w": 193,
-   "t": null,
-   "measured": []
+   "w": 191,
+   "t": 25,
+   "measured": [
+    "w",
+    "t"
+   ],
+   "note": "h 는 공개 판형 값"
   },
   {
    "id": "F1",
