@@ -94,17 +94,37 @@ function posts_xy(c) = [
 // ---------- 받침
 // 아래 단 양 끝 칸: 받침 바깥쪽에 북엔드 판을 붙인다 (책이 옆으로 밀리지 않게). 보는 받치지 않는다.
 function end_side(c) = c[1] != 0 ? 0 : (abs(c[2] - piers[0][1]) < 0.01 ? -1 : (abs(c[3] - piers[1][0]) < 0.01 ? 1 : 0));
+// 북엔드: 뒤가 높고 앞으로 낮아지며 책보다 bookend_ext 만큼 앞으로 나온 삼각형 판. 앞 끝이 넘어짐의 받침점이 된다.
+bookend_tip = depth + bookend_ext;
 module bookend(c) {
     s = end_side(c);
     p = s < 0 ? piers[0] : piers[1];
-    translate([p[0] + gap, yp, 0]) cube([p[1] - p[0] - 2 * gap, yf(c) - yp, bookend_h]);
+    translate([p[0] + gap, 0, 0]) rotate([90, 0, 90]) linear_extrude(p[1] - p[0] - 2 * gap)
+        polygon([[yp, 0], [bookend_tip, 0], [bookend_tip, bookend_foot], [yp, bookend_h]]);
     // 판과 받침을 잇는 띠 (틈 0.2 를 메운다)
     translate([s < 0 ? p[1] - gap - 0.01 : c[3] - gap - 0.01, yp, 0]) cube([2 * gap + 0.02, yf(c) - yp, c[10]]);
 }
+// 나비장: 이웃한 아래 단 받침 밑면의 나비 모양 홈에 쐐기를 끼워 묶는다 (책 아래가 서로 따로 놀지 않게).
+// 받침 높이가 서로 달라서 밑면에 낸다: 바닥에 나비장을 놓고 그 위에 받침을 내려 앉힌다.
+key_l = 24; key_end = 14; key_waist = 7; key_t = 2.8; key_pocket = 3.0; key_c = 0.15;
+module key2d(g = 0) {
+    offset(delta = g) polygon([[-key_l / 2, -key_end / 2], [0, -key_waist / 2], [key_l / 2, -key_end / 2],
+                               [key_l / 2, key_end / 2], [0, key_waist / 2], [-key_l / 2, key_end / 2]]);
+}
+lower = [for (c = cells) if (c[1] == 0) c];
+// [x 이음매, y] 목록: 이웃 쌍마다 두 개 (얕은 쪽 깊이의 35%, 70%)
+keys = [for (k = [0 : len(lower) - 2]) let(a = lower[k], b = lower[k + 1], w = min(a[6], b[6]))
+            for (f = [0.35, 0.70]) [a[3], y0 + w * f]];
+module key_pockets(c) {
+    for (q = keys) if (q[0] > c[2] - 1 && q[0] < c[3] + 1)
+        translate([q[0], q[1], -1]) linear_extrude(key_pocket + 1) key2d(key_c);
+}
+module key(q, z) { translate([q[0], q[1], z]) linear_extrude(key_t) key2d(); }
 module base(c) {
     if (end_side(c) != 0) bookend(c);
     difference() {
         translate([px0(c), yp, c[9]]) cube([px1(c) - px0(c), yf(c) - yp, c[10] - c[9]]);
+        if (c[1] == 0) key_pockets(c);
         for (p = posts_xy(c))   // 기둥 홈 (위에서)
             translate([p[0] - post_c, p[1] - post_c, c[10] - pocket])
                 cube([post_t + 2 * post_c, post_d + 2 * post_c, pocket + 1]);
@@ -225,7 +245,7 @@ module place(kind, c = undef) {
 }
 
 // 바닥 철판 (기단): 책장 뒤끝에 맞추고 앞으로 나온다. 받침을 밑에서 나사로 잡는다.
-plinth    = true;
+plinth    = false;
 plinth_t  = 6;
 plinth_w  = 300;          // x
 plinth_d  = 320;          // y (벽 쪽 0 부터)
@@ -238,6 +258,7 @@ module plinth_plate() {
 olive = "#748C45"; olive_d = "#5E7236";
 module assembly() {
     if (plinth) color("#A3A8AD") plinth_plate();
+    for (q = keys) color(olive_d) key(q, 0);
     for (c = cells) {
         color(olive) base(c);
         color(olive_d) wedge(c);
@@ -285,6 +306,7 @@ else if (part == "post")    { if (print) cube([post_len(c), post_d, post_t]); el
 else if (part == "rod")     { if (print) translate([-(piers[0][1] + gap), -rows[j], -(zc - bar_h / 2)]) rod(rows[j]); else rod(rows[j]); }
 else if (part == "pier")    { if (print) rotate([0, -90, 0]) translate([-(piers[j][0] + gap), -yp, 0]) pier(piers[j]); else pier(piers[j]); }
 else if (part == "brace")   { if (print) linear_extrude(brace_t) brace2d(); else brace(); }
+else if (part == "key")     { linear_extrude(key_t) key2d(); }
 else if (part == "clip_test") clip_test();
 
 echo(str("SHELF ", total_w, " x ", depth, " x ", height, " mm; rod centre ", zc));
