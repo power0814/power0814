@@ -59,8 +59,8 @@ module arm2d(z_base) {
         [for (a = [asin(lip / r) : -4 : 0]) [r * cos(a), r * sin(a)]]
     ));
 }
-module clip_up(x, y, z_base) {   // 막대 밑 (z_base 는 막대 중심 기준 상대 높이, 음수)
-    translate([x - clip_w / 2, y, zc]) rotate([90, 0, 90]) linear_extrude(clip_w)
+module clip_up(x, y, z_base, cw = clip_w) {   // 막대 밑 (z_base 는 막대 중심 기준 상대 높이, 음수)
+    translate([x - cw / 2, y, zc]) rotate([90, 0, 90]) linear_extrude(cw)
         for (m = [0, 1]) mirror([m, 0]) arm2d(z_base);
 }
 module clip_down(x, y, z_top) {  // 막대 위에서 내려오는 팔 (위 단 받침)
@@ -148,21 +148,11 @@ module post(c, p) { translate([p[0], p[1], c[10] - pocket]) cube([post_t, post_d
 module rod(r) {
     translate([gap, r, zc]) rotate([90, 0, 90]) linear_extrude(total_w - 2 * gap) rod2d();
 }
-pier_y1 = rows[len(rows) - 1] + rod_r + fit + arm_t + 2;
-pier_frame = 10;   // 줄 끝 기둥 창 둘레 테두리
+// 줄 끝 기둥: 아래 단 책 깊이만큼의 얇은 판 (창 없음). 눕혀 출력한다.
+pier_y1 = depth;
 module pier(p) {
-    difference() {
-        translate([p[0] + gap, yp, 0]) cube([p[1] - p[0] - 2 * gap, pier_y1 - yp, cover0_top]);
-        // 옆으로 뚫린 창 2 × 3 (테두리·가로대·세로대 10 만 남긴다). 창 위는 45° 지붕이라 세워서 지지대 없이 출력
-        nz = 3; ny = 2;
-        ww = (pier_y1 - yp - 2 * pier_frame - (ny - 1) * pier_frame) / ny;
-        hz = (cover0_top - 2 * pier_frame - (nz - 1) * pier_frame) / nz;
-        for (k = [0 : nz - 1], q = [0 : ny - 1])
-            translate([p[0] - 1, yp + pier_frame + q * (ww + pier_frame), pier_frame + k * (hz + pier_frame)])
-                rotate([90, 0, 90]) linear_extrude(p[1] - p[0] + 2)
-                    polygon([[0, 0], [ww, 0], [ww, hz - ww / 2], [ww / 2, hz], [0, hz - ww / 2]]);
-    }
-    for (r = rows) clip_up((p[0] + p[1]) / 2, r, -rod_flat);
+    translate([p[0] + gap, yp, 0]) cube([p[1] - p[0] - 2 * gap, pier_y1 - yp, cover0_top]);
+    for (r = rows) clip_up((p[0] + p[1]) / 2, r, -rod_flat, p[1] - p[0] - 2 * gap);
 }
 
 // ---------- 책 (미리보기)
@@ -226,7 +216,7 @@ else if (part == "carrier") { if (print) translate([-c[4], -y0, -(c[10] + drop)]
 else if (part == "cover")   { if (print) translate([-px0(c), -yp, -(c[8] + pad_out)]) cover(c); else cover(c); }
 else if (part == "post")    { if (print) cube([post_len(c), post_d, post_t]); else for (p = posts_xy(c)) post(c, p); }
 else if (part == "rod")     { if (print) translate([-gap, -rows[j], -(zc - rod_flat)]) rod(rows[j]); else rod(rows[j]); }
-else if (part == "pier")    { if (print) translate([-piers[j][0], -yp, 0]) pier(piers[j]); else pier(piers[j]); }
+else if (part == "pier")    { if (print) rotate([0, -90, 0]) translate([-(piers[j][0] + gap), -yp, 0]) pier(piers[j]); else pier(piers[j]); }
 else if (part == "clip_test") clip_test();
 
 echo(str("SHELF ", total_w, " x ", depth, " x ", height, " mm; rod centre ", zc));
